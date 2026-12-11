@@ -1,10 +1,9 @@
 // ============================================================
-// EditMash — Clone Serverless para GitHub Pages (WebRTC + Canvas)
+// EditMash — Mobile + Desktop Serverless (GitHub Pages Ready)
 // ============================================================
 
 const $ = (id) => document.getElementById(id);
 
-// ---------- ESTADO DO USUÁRIO ----------
 const userProfile = JSON.parse(localStorage.getItem('editmash_profile') || 'null') || {
   id: 'u_' + Math.random().toString(36).slice(2, 8),
   name: 'Editor_' + Math.floor(100 + Math.random() * 899),
@@ -19,26 +18,24 @@ function saveProfile() {
 }
 saveProfile();
 
-// ---------- PRESET LOBBIES ----------
 const PRESET_LOBBIES = [
-  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150, code: 'CHAOS1' },
-  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100, code: 'PREC02' },
-  { name: 'Layer Madness', timeline: 30, duration: 3, tracks: 6, maxVol: 150, code: 'LAYER3' },
-  { name: 'Spotify Premium', timeline: 30, duration: 4, tracks: 4, maxVol: 100, code: 'SPOTY4' }
+  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150 },
+  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100 },
+  { name: 'Layer Madness', timeline: 30, duration: 3, tracks: 6, maxVol: 150 },
+  { name: 'Spotify Premium', timeline: 30, duration: 4, tracks: 4, maxVol: 100 }
 ];
 
-// ---------- ESTADO DA PARTIDA & TIMELINE ----------
 let state = {
   view: 'home',
   isHost: false,
   lobbyCode: '',
   lobbyConfig: { name: 'Quick Chaos', timeline: 30, duration: 3, tracks: 4, maxVol: 100 },
-  players: [], // { id, name, color, isHost }
-  assets: [],  // { id, name, type, mime, url, duration, arrayBuffer }
-  clips: [],   // { id, assetId, trackId, startTime, duration, sourceOffset, updatedAt, selectedBy, props }
+  players: [],
+  assets: [],
+  clips: [],
   undoStack: [],
   selectedClipId: null,
-  tool: 'select', // 'select' | 'blade'
+  tool: 'select',
   snap: true,
   pxPerSec: 65,
   currentTime: 0,
@@ -52,13 +49,12 @@ let clipboardClip = null;
 let peer = null;
 let hostConn = null;
 let clientConns = [];
-let bc = null; // BroadcastChannel para abas locais no mesmo navegador
+let bc = null;
 let matchTimerInterval = null;
 let rafId = null;
 let lastRafTime = 0;
 
-// Cache de elementos de mídia e nós de áudio
-const mediaCache = new Map(); // clipId -> { el, audioSrc, gainNode }
+const mediaCache = new Map();
 let audioCtx = null;
 let masterGain = null;
 let renderDest = null;
@@ -72,6 +68,19 @@ function ensureAudioCtx() {
     masterGain.connect(renderDest);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// Desbloqueia AudioContext no primeiro toque (obrigatório em iOS/Android)
+window.addEventListener('pointerdown', () => {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}, { passive: true });
+
+function showToast(msg) {
+  const t = $('mobileToast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 1800);
 }
 
 // ---------- NAVEGAÇÃO ----------
@@ -100,7 +109,34 @@ $('btnHome').addEventListener('click', () => {
   if (state.view === 'home' || state.view === 'library') switchView('home');
 });
 
-// ---------- RENDER LOBBIES NA HOME ----------
+// ---------- CONTROLES MOBILE (GAVETAS) ----------
+$('btnToggleInspMobile').addEventListener('click', () => {
+  $('inspectorPane').classList.toggle('mobile-open');
+  $('mediaDeckWrapper').classList.remove('mobile-open');
+  $('editorChatBox').classList.remove('mobile-open');
+});
+$('btnCloseInspectorMobile').addEventListener('click', () => $('inspectorPane').classList.remove('mobile-open'));
+
+$('btnToggleDeckMobile').addEventListener('click', () => {
+  const open = $('mediaDeckWrapper').classList.toggle('mobile-open');
+  $('btnToggleDeckMobile').classList.toggle('active', open);
+  $('inspectorPane').classList.remove('mobile-open');
+  $('editorChatBox').classList.remove('mobile-open');
+});
+
+$('btnToggleChatMobile').addEventListener('click', () => {
+  const open = $('editorChatBox').classList.toggle('mobile-open');
+  $('btnToggleChatMobile').classList.toggle('active', open);
+  if (open) $('chatUnreadDot').classList.add('hidden');
+  $('inspectorPane').classList.remove('mobile-open');
+  $('mediaDeckWrapper').classList.remove('mobile-open');
+});
+$('btnCloseChatMobile').addEventListener('click', () => {
+  $('editorChatBox').classList.remove('mobile-open');
+  $('btnToggleChatMobile').classList.remove('active');
+});
+
+// ---------- LOBBIES NA HOME ----------
 function renderHomeLobbies() {
   const grid = $('lobbiesGrid');
   grid.innerHTML = '';
@@ -113,8 +149,8 @@ function renderHomeLobbies() {
         <span class="lobby-code">PRESET</span>
       </div>
       <div class="lobby-specs">
-        <span>⏱ ${p.timeline}s timeline</span>
-        <span>🕒 ${p.duration}m match</span>
+        <span>⏱ ${p.timeline}s</span>
+        <span>🕒 ${p.duration}m</span>
         <span>🎞 ${p.tracks}V/${Math.max(2, p.tracks - 1)}A</span>
         <span>🔊 ${p.maxVol}%</span>
       </div>
@@ -181,7 +217,7 @@ $('formJoinLobby').addEventListener('submit', (e) => {
   joinExistingLobby(code);
 });
 
-// ---------- REDE P2P (PEERJS + BROADCASTCHANNEL) ----------
+// ---------- REDE P2P ----------
 function cleanupNetwork() {
   if (peer) { try { peer.destroy(); } catch {} peer = null; }
   if (bc) { try { bc.close(); } catch {} bc = null; }
@@ -224,26 +260,22 @@ function hostNewLobby(config) {
   const code = Math.random().toString(36).substring(2, 8).toUpperCase();
   resetMatchState(config, code, true);
 
-  // Canal local (funciona instantaneamente entre abas sem internet)
   bc = new BroadcastChannel('editmash_' + code);
   bc.onmessage = (ev) => {
-    if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg, null);
+    if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg);
   };
 
-  // PeerJS (funciona entre computadores diferentes via GitHub Pages)
   if (window.Peer) {
     peer = new Peer('editmash-v1-' + code);
     peer.on('connection', (conn) => {
       clientConns.push(conn);
       conn.on('data', (data) => {
-        handleNetworkMessage(data, conn.peer);
-        // Host retransmite para os demais clientes
+        handleNetworkMessage(data);
         clientConns.forEach(other => {
           if (other.open && other.peer !== conn.peer) other.send(data);
         });
       });
       conn.on('open', () => {
-        // Envia snapshot inicial para o novo jogador
         conn.send({
           type: 'SYNC_FULL',
           config: state.lobbyConfig,
@@ -251,7 +283,6 @@ function hostNewLobby(config) {
           clips: state.clips,
           view: state.view
         });
-        // Envia assets existentes
         state.assets.forEach(a => {
           conn.send({ type: 'ASSET_ADD', asset: { id: a.id, name: a.name, assetType: a.type, mime: a.mime, duration: a.duration, buffer: a.arrayBuffer } });
         });
@@ -269,7 +300,7 @@ function joinExistingLobby(code) {
 
   bc = new BroadcastChannel('editmash_' + code);
   bc.onmessage = (ev) => {
-    if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg, null);
+    if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg);
   };
   bc.postMessage({ senderId: userProfile.id, msg: { type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } } });
 
@@ -287,7 +318,7 @@ function joinExistingLobby(code) {
         hostConn.send({ type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } });
         openWaitingRoom();
       });
-      hostConn.on('data', (data) => handleNetworkMessage(data, 'host'));
+      hostConn.on('data', (data) => handleNetworkMessage(data));
     });
   } else {
     $('modalJoin').classList.add('hidden');
@@ -295,7 +326,7 @@ function joinExistingLobby(code) {
   }
 }
 
-function handleNetworkMessage(msg, fromPeerId) {
+function handleNetworkMessage(msg) {
   if (!msg || !msg.type) return;
 
   switch (msg.type) {
@@ -303,9 +334,7 @@ function handleNetworkMessage(msg, fromPeerId) {
       if (!state.players.some(p => p.id === msg.player.id)) {
         state.players.push(msg.player);
         renderWaitingPlayers();
-        if (state.isHost) {
-          broadcastMsg({ type: 'PLAYERS_LIST', players: state.players });
-        }
+        if (state.isHost) broadcastMsg({ type: 'PLAYERS_LIST', players: state.players });
       }
       break;
 
@@ -318,9 +347,7 @@ function handleNetworkMessage(msg, fromPeerId) {
     case 'SYNC_FULL':
       state.lobbyConfig = msg.config;
       state.players = msg.players;
-      if (!state.players.some(p => p.id === userProfile.id)) {
-        state.players.push({ ...userProfile, isHost: false });
-      }
+      if (!state.players.some(p => p.id === userProfile.id)) state.players.push({ ...userProfile, isHost: false });
       state.clips = msg.clips || [];
       renderWaitingRoomDetails();
       if (msg.view === 'editor') enterEditorView();
@@ -332,6 +359,9 @@ function handleNetworkMessage(msg, fromPeerId) {
 
     case 'CHAT':
       appendChatMessage(msg.sender, msg.color, msg.text);
+      if (state.view === 'editor' && !$('editorChatBox').classList.contains('mobile-open')) {
+        $('chatUnreadDot').classList.remove('hidden');
+      }
       break;
 
     case 'ASSET_ADD': {
@@ -346,14 +376,10 @@ function handleNetworkMessage(msg, fromPeerId) {
     }
 
     case 'CLIP_UPSERT': {
-      // Conflict resolver Last-Write-Wins igual ao vídeo!
       const incoming = msg.clip;
       const idx = state.clips.findIndex(c => c.id === incoming.id);
-      if (idx === -1) {
-        state.clips.push(incoming);
-      } else if (incoming.updatedAt >= state.clips[idx].updatedAt) {
-        state.clips[idx] = incoming;
-      }
+      if (idx === -1) state.clips.push(incoming);
+      else if (incoming.updatedAt >= state.clips[idx].updatedAt) state.clips[idx] = incoming;
       state.editsCount++;
       renderTimelineClips();
       if (state.selectedClipId === incoming.id) syncInspectorFromClip();
@@ -386,9 +412,9 @@ function renderWaitingRoomDetails() {
   $('waitLobbyCode').textContent = state.lobbyCode;
   $('waitModifiers').innerHTML = `
     <span class="mod-chip">⏱ Timeline: ${state.lobbyConfig.timeline}s</span>
-    <span class="mod-chip">🕒 Partida: ${state.lobbyConfig.duration} min</span>
-    <span class="mod-chip">🎞 Tracks: ${state.lobbyConfig.tracks}V / ${Math.max(2, state.lobbyConfig.tracks - 1)}A</span>
-    <span class="mod-chip">🔊 Vol Max: ${state.lobbyConfig.maxVol}%</span>
+    <span class="mod-chip">🕒 Partida: ${state.lobbyConfig.duration}m</span>
+    <span class="mod-chip">🎞 ${state.lobbyConfig.tracks}V / ${Math.max(2, state.lobbyConfig.tracks - 1)}A</span>
+    <span class="mod-chip">🔊 ${state.lobbyConfig.maxVol}%</span>
   `;
   $('btnStartMatch').classList.toggle('hidden', !state.isHost);
   $('waitHostNotice').classList.toggle('hidden', state.isHost);
@@ -407,7 +433,7 @@ function renderWaitingPlayers() {
 }
 
 $('btnCopyCode').addEventListener('click', () => {
-  navigator.clipboard.writeText(state.lobbyCode);
+  navigator.clipboard?.writeText(state.lobbyCode);
   $('waitLobbyCode').textContent = 'COPIADO!';
   setTimeout(() => $('waitLobbyCode').textContent = state.lobbyCode, 1200);
 });
@@ -464,6 +490,7 @@ function enterEditorView() {
   switchView('editor');
   $('hdrMatchName').textContent = state.lobbyConfig.name;
   $('hdrPlayersCount').textContent = `👥 ${state.players.length}`;
+  if (window.innerWidth <= 820) $('mediaDeckWrapper').classList.add('mobile-open');
   buildTimelineStructure();
   renderMediaDeck();
   renderTimelineClips();
@@ -493,7 +520,7 @@ function updateTimerDisplay() {
   $('hdrMatchTimer').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// ---------- UPLOAD & DECK DE CARTAS HOLOGRÁFICO ----------
+// ---------- UPLOAD & DECK DE CARTAS (POINTER TOUCH + DESKTOP) ----------
 $('fileUploadInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files);
   for (const file of files) {
@@ -513,6 +540,7 @@ async function addLocalMediaFile(file) {
     duration = await new Promise((resolve) => {
       const el = document.createElement(assetType);
       el.preload = 'metadata';
+      el.playsInline = true;
       el.onloadedmetadata = () => resolve(Math.min(el.duration || 5, state.lobbyConfig.timeline));
       el.onerror = () => resolve(5);
       el.src = url;
@@ -530,8 +558,8 @@ async function addLocalMediaFile(file) {
   };
   state.assets.push(asset);
   renderMediaDeck();
+  showToast(`"${file.name.slice(0, 16)}" adicionado! Toque para pôr na timeline.`);
 
-  // Compartilha arquivo P2P (até ~15MB recomendado para P2P fluido)
   if (buffer.byteLength < 15 * 1024 * 1024) {
     broadcastMsg({
       type: 'ASSET_ADD',
@@ -543,7 +571,7 @@ async function addLocalMediaFile(file) {
 function renderMediaDeck() {
   const deck = $('mediaDeck');
   deck.innerHTML = '';
-  $('deckCounter').textContent = `${state.assets.length} / 20 clips`;
+  $('deckCounter').textContent = `${state.assets.length}/20`;
 
   const total = state.assets.length;
   state.assets.forEach((asset, idx) => {
@@ -551,32 +579,85 @@ function renderMediaDeck() {
     card.className = 'media-card';
     const angle = (idx - (total - 1) / 2) * 3.5;
     card.style.transform = `rotate(${angle}deg)`;
-    card.draggable = true;
 
     let thumbHtml = '🎵';
     if (asset.type === 'image') thumbHtml = `<img src="${asset.url}" />`;
-    else if (asset.type === 'video') thumbHtml = `<video src="${asset.url}#t=0.5" muted></video>`;
+    else if (asset.type === 'video') thumbHtml = `<video src="${asset.url}#t=0.5" muted playsinline></video>`;
 
     card.innerHTML = `
       <div class="media-card-thumb">${thumbHtml}</div>
-      <div class="media-card-name" title="${asset.name}">${asset.name}</div>
+      <div class="media-card-name">${asset.name}</div>
       <span class="media-card-badge badge-${asset.type}">${asset.type}</span>
     `;
 
-    card.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData('text/asset-id', asset.id);
-    });
-    // Clique duplo adiciona automaticamente no playhead
-    card.addEventListener('dblclick', () => {
-      const targetTrack = asset.type === 'audio' ? 'A1' : 'V1';
-      createClipFromAsset(asset, targetTrack, state.currentTime);
+    // Sistema unificado Pointer Events (funciona igual com mouse ou dedo!)
+    card.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let ghost = null;
+      let moved = false;
+
+      const onMove = (me) => {
+        const dist = Math.hypot(me.clientX - startX, me.clientY - startY);
+        if (dist > 10 && !moved) {
+          moved = true;
+          ghost = card.cloneNode(true);
+          ghost.classList.add('drag-ghost');
+          document.body.appendChild(ghost);
+        }
+        if (ghost) {
+          ghost.style.left = (me.clientX - 38) + 'px';
+          ghost.style.top = (me.clientY - 52) + 'px';
+          document.querySelectorAll('.track-row').forEach(r => r.classList.remove('drag-over'));
+          const overRow = document.elementsFromPoint(me.clientX, me.clientY).find(n => n.classList?.contains('track-row'));
+          if (overRow) overRow.classList.add('drag-over');
+        }
+      };
+
+      const onUp = (ue) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        document.querySelectorAll('.track-row').forEach(r => r.classList.remove('drag-over'));
+
+        if (ghost) {
+          const overRow = document.elementsFromPoint(ue.clientX, ue.clientY).find(n => n.classList?.contains('track-row'));
+          ghost.remove();
+          if (overRow) {
+            const wantKind = asset.type === 'audio' ? 'audio' : 'video';
+            if (overRow.dataset.kind === wantKind) {
+              const rect = $('tracksContainer').getBoundingClientRect();
+              const t = snapTime(Math.max(0, ue.clientX - rect.left) / state.pxPerSec);
+              createClipFromAsset(asset, overRow.dataset.trackId, t);
+              if (window.innerWidth <= 820) {
+                $('mediaDeckWrapper').classList.remove('mobile-open');
+                $('btnToggleDeckMobile').classList.remove('active');
+              }
+            }
+          }
+        } else if (!moved) {
+          // Toque rápido no celular = adiciona direto no playhead!
+          const targetTrack = asset.type === 'audio' ? 'A1' : 'V1';
+          createClipFromAsset(asset, targetTrack, state.currentTime);
+          showToast(`Inserido em ${targetTrack}`);
+          if (window.innerWidth <= 820) {
+            $('mediaDeckWrapper').classList.remove('mobile-open');
+            $('btnToggleDeckMobile').classList.remove('active');
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
 
     deck.appendChild(card);
   });
 }
 
-// ---------- TIMELINE (TRACKS, RÉGUA, PLAYHEAD, DROP) ----------
+// ---------- TIMELINE ----------
 function getTrackIds() {
   const vCount = state.lobbyConfig.tracks;
   const aCount = Math.max(2, vCount - 1);
@@ -590,14 +671,17 @@ function buildTimelineStructure() {
   const tracks = getTrackIds();
   const totalWidth = state.lobbyConfig.timeline * state.pxPerSec + 120;
 
-  // Headers
   const hdr = $('trackHeaders');
   hdr.innerHTML = '<div class="ruler-corner"></div>';
   tracks.forEach(t => {
     hdr.insertAdjacentHTML('beforeend', `<div class="track-header-item"><span class="dot ${t.kind}"></span>${t.id}</div>`);
   });
 
-  // Ruler
+  // Sincroniza scroll vertical entre headers e tracks
+  $('timelineScroll').onscroll = () => {
+    hdr.scrollTop = $('timelineScroll').scrollTop;
+  };
+
   const ruler = $('timelineRuler');
   ruler.style.width = totalWidth + 'px';
   ruler.innerHTML = '';
@@ -609,7 +693,6 @@ function buildTimelineStructure() {
     ruler.appendChild(tick);
   }
 
-  // Track rows
   const container = $('tracksContainer');
   container.style.width = totalWidth + 'px';
   container.innerHTML = '';
@@ -618,39 +701,22 @@ function buildTimelineStructure() {
     row.className = 'track-row';
     row.dataset.trackId = t.id;
     row.dataset.kind = t.kind;
-
-    row.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      row.classList.add('drag-over');
-    });
-    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-    row.addEventListener('drop', (e) => {
-      e.preventDefault();
-      row.classList.remove('drag-over');
-      const assetId = e.dataTransfer.getData('text/asset-id');
-      const asset = state.assets.find(a => a.id === assetId);
-      if (!asset) return;
-      if ((t.kind === 'audio' && asset.type !== 'audio') || (t.kind === 'video' && asset.type === 'audio')) return;
-      const rect = container.getBoundingClientRect();
-      const x = Math.max(0, e.clientX - rect.left);
-      const startTime = snapTime(x / state.pxPerSec);
-      createClipFromAsset(asset, t.id, startTime);
-    });
-
     container.appendChild(row);
   });
 
   updatePlayheadUI();
 }
 
-// Scrub na régua
+// Scrub na régua com Pointer Events (funciona no touch)
 let isScrubbing = false;
-$('timelineRuler').addEventListener('mousedown', (e) => {
+$('timelineRuler').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
   isScrubbing = true;
   scrubToEvent(e);
 });
-window.addEventListener('mousemove', (e) => { if (isScrubbing) scrubToEvent(e); });
-window.addEventListener('mouseup', () => { isScrubbing = false; });
+window.addEventListener('pointermove', (e) => { if (isScrubbing) scrubToEvent(e); });
+window.addEventListener('pointerup', () => { isScrubbing = false; });
+window.addEventListener('pointercancel', () => { isScrubbing = false; });
 
 function scrubToEvent(e) {
   const rect = $('timelineRuler').getBoundingClientRect();
@@ -674,7 +740,7 @@ $('rngTimelineZoom').addEventListener('input', (e) => {
   renderTimelineClips();
 });
 
-// ---------- CLIPES NA TIMELINE ----------
+// ---------- CLIPES ----------
 function pushUndo() {
   state.undoStack.push(JSON.stringify(state.clips));
   if (state.undoStack.length > 25) state.undoStack.shift();
@@ -733,21 +799,20 @@ function renderTimelineClips() {
     if (state.tool === 'blade') el.classList.add('blade-hover');
 
     el.style.left = (clip.startTime * state.pxPerSec) + 'px';
-    el.style.width = Math.max(18, clip.duration * state.pxPerSec) + 'px';
-    if (clip.editedBy && clip.editedBy.name !== userProfile.name) {
-      el.style.borderColor = clip.editedBy.color;
-    }
+    el.style.width = Math.max(24, clip.duration * state.pxPerSec) + 'px';
+    if (clip.editedBy && clip.editedBy.name !== userProfile.name) el.style.borderColor = clip.editedBy.color;
 
     el.innerHTML = `
       <div class="clip-trim-handle left"></div>
       <span>${asset.name}</span>
-      ${clip.editedBy ? `<span class="clip-peer-badge" style="background:${clip.editedBy.color}">${clip.editedBy.name.slice(0, 6)}</span>` : ''}
+      ${clip.editedBy ? `<span class="clip-peer-badge" style="background:${clip.editedBy.color}">${clip.editedBy.name.slice(0, 5)}</span>` : ''}
       <div class="clip-trim-handle right"></div>
     `;
 
-    // Interações: Selecionar / Cortar (Blade) / Arrastar / Trim
-    el.addEventListener('mousedown', (e) => {
+    el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      e.preventDefault();
+
       if (state.tool === 'blade') {
         const rect = el.getBoundingClientRect();
         const clickTime = clip.startTime + (e.clientX - rect.left) / state.pxPerSec;
@@ -780,7 +845,6 @@ function renderTimelineClips() {
           clip.duration = Math.max(0.2, origDur + dt);
         } else {
           clip.startTime = snapTime(origStart + dt, clip.id);
-          // Permitir mover entre tracks compatíveis
           const targetRow = document.elementsFromPoint(me.clientX, me.clientY).find(n => n.classList?.contains('track-row'));
           if (targetRow) {
             const wantKind = asset.type === 'audio' ? 'audio' : 'video';
@@ -792,7 +856,6 @@ function renderTimelineClips() {
         renderTimelineClips();
         renderPreviewFrame();
 
-        // Batch de 50ms igual ao vídeo!
         if (Date.now() - lastNetSend > 50) {
           lastNetSend = Date.now();
           broadcastMsg({ type: 'CLIP_UPSERT', clip });
@@ -800,14 +863,16 @@ function renderTimelineClips() {
       };
 
       const onUp = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
         state.editsCount++;
         broadcastMsg({ type: 'CLIP_UPSERT', clip });
       };
 
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
 
     row.appendChild(el);
@@ -846,7 +911,10 @@ function setTool(t) {
   renderTimelineClips();
 }
 $('toolSelect').addEventListener('click', () => setTool('select'));
-$('toolBlade').addEventListener('click', () => setTool('blade'));
+$('toolBlade').addEventListener('click', () => {
+  setTool('blade');
+  showToast('Modo Corte ativado: toque onde deseja dividir o clipe');
+});
 $('btnSnap').addEventListener('click', () => {
   state.snap = !state.snap;
   $('btnSnap').classList.toggle('active', state.snap);
@@ -958,10 +1026,7 @@ function updateSelectedProp(fn) {
   renderPreviewFrame();
 }
 
-$('btnLinkZoom').addEventListener('click', () => {
-  updateSelectedProp(p => p.linkZoom = !p.linkZoom);
-  syncInspectorFromClip();
-});
+$('btnLinkZoom').addEventListener('click', () => { updateSelectedProp(p => p.linkZoom = !p.linkZoom); syncInspectorFromClip(); });
 $('inpZoomX').addEventListener('input', (e) => updateSelectedProp(p => {
   p.zoomX = Number(e.target.value) || 0.1;
   if (p.linkZoom) { p.zoomY = p.zoomX; $('inpZoomY').value = p.zoomY; }
@@ -1002,7 +1067,7 @@ $('btnResetSpeed').addEventListener('click', () => {
   syncInspectorFromClip();
 });
 
-// ---------- ENGINE DE PLAYBACK (HTML5 CANVAS + WEB AUDIO) ----------
+// ---------- ENGINE DE PLAYBACK (CANVAS + WEB AUDIO + iOS SAFE) ----------
 function getOrCreateMediaEl(clip, asset) {
   let entry = mediaCache.get(clip.id);
   if (entry) return entry;
@@ -1016,6 +1081,8 @@ function getOrCreateMediaEl(clip, asset) {
     el.src = asset.url;
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
+    el.playsInline = true; // Crítico para iPhone/Safari
+    el.setAttribute('playsinline', '');
     ensureAudioCtx();
     const src = audioCtx.createMediaElementSource(el);
     const gain = audioCtx.createGain();
@@ -1081,21 +1148,17 @@ function renderPreviewFrame() {
 
   const activeClips = state.clips.filter(c => state.currentTime >= c.startTime && state.currentTime < c.startTime + c.duration);
 
-  // Pausar elementos inativos
   mediaCache.forEach((entry, cid) => {
     if (entry.type !== 'image' && !activeClips.some(c => c.id === cid)) {
       if (!entry.el.paused) entry.el.pause();
     }
   });
 
-  // Ordenar tracks de baixo para cima: V1 -> V2 -> V3...
   const videoClips = activeClips
     .filter(c => c.trackId.startsWith('V'))
     .sort((a, b) => Number(a.trackId.slice(1)) - Number(b.trackId.slice(1)));
-
   const audioClips = activeClips.filter(c => c.trackId.startsWith('A'));
 
-  // Atualizar áudio
   [...videoClips, ...audioClips].forEach(clip => {
     const asset = state.assets.find(a => a.id === clip.assetId);
     if (!asset || asset.type === 'image') return;
@@ -1109,7 +1172,7 @@ function renderPreviewFrame() {
     const maxVolFactor = state.lobbyConfig.maxVol / 100;
     if (entry.gain) entry.gain.gain.value = (clip.props.volume / 100) * maxVolFactor;
 
-    if (Math.abs(entry.el.currentTime - targetMediaTime) > 0.22) {
+    if (Math.abs(entry.el.currentTime - targetMediaTime) > 0.25) {
       try { entry.el.currentTime = Math.min(entry.el.duration || 999, Math.max(0, targetMediaTime)); } catch {}
     }
     if (state.isPlaying && !clip.props.freeze && entry.el.paused) {
@@ -1117,7 +1180,6 @@ function renderPreviewFrame() {
     }
   });
 
-  // Desenhar camadas de vídeo/imagem
   videoClips.forEach(clip => {
     const asset = state.assets.find(a => a.id === clip.assetId);
     if (!asset) return;
@@ -1127,7 +1189,6 @@ function renderPreviewFrame() {
     const mediaH = el.videoHeight || el.naturalHeight;
     if (!mediaW || !mediaH) return;
 
-    // Fit 16:9 mantendo proporção
     const scale = Math.min(W / mediaW, H / mediaH);
     const drawW = mediaW * scale;
     const drawH = mediaH * scale;
@@ -1138,7 +1199,6 @@ function renderPreviewFrame() {
     ctx.rotate((p.rotation * Math.PI) / 180);
     ctx.scale(p.flipH ? -p.zoomX : p.zoomX, p.flipV ? -p.zoomY : p.zoomY);
 
-    // Cropping
     const cl = (p.cropL / 100) * drawW;
     const cr = (p.cropR / 100) * drawW;
     const ct = (p.cropT / 100) * drawH;
@@ -1152,7 +1212,7 @@ function renderPreviewFrame() {
   });
 }
 
-// ---------- RENDERIZAÇÃO FINAL NO NAVEGADOR (SEM BACKEND) ----------
+// ---------- RENDERIZAÇÃO FINAL (ANDROID + IPHONE + PC) ----------
 $('btnFinishRender').addEventListener('click', () => {
   broadcastMsg({ type: 'FINISH_RENDER' });
   startBrowserRender();
@@ -1182,20 +1242,22 @@ async function startBrowserRender() {
     ...renderDest.stream.getAudioTracks()
   ]);
 
-  const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-    ? 'video/webm;codecs=vp9,opus'
-    : 'video/webm';
-  const recorder = new MediaRecorder(combined, { mimeType });
+  const candidates = ['video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4'];
+  const mimeType = candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
   const chunks = [];
   recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
 
   recorder.onstop = () => {
-    const blob = new Blob(chunks, { type: mimeType });
+    const finalType = mimeType || 'video/webm';
+    const ext = finalType.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(chunks, { type: finalType });
     const url = URL.createObjectURL(blob);
     $('renderProgressBox').classList.add('hidden');
     $('resultVideoPlayer').src = url;
     $('resultVideoPlayer').classList.remove('hidden');
     $('btnDownloadResult').href = url;
+    $('btnDownloadResult').download = `editmash-render.${ext}`;
     $('btnDownloadResult').classList.remove('hidden');
 
     state.library.unshift({
@@ -1208,7 +1270,6 @@ async function startBrowserRender() {
     });
   };
 
-  // Executa a timeline do início ao fim gravando frames e áudio
   state.currentTime = 0;
   state.isPlaying = true;
   recorder.start(200);
@@ -1219,7 +1280,7 @@ async function startBrowserRender() {
     const elapsed = (now - startWall) / 1000;
     state.currentTime = Math.min(totalSec, elapsed);
     const pct = Math.min(100, Math.round((elapsed / totalSec) * 100));
-    $('renderProgressText').textContent = `Renderizando vídeo no navegador... ${pct}%`;
+    $('renderStatusText').textContent = `Renderizando vídeo no navegador... ${pct}%`;
     $('renderProgressFill').style.width = `${pct}%`;
 
     renderPreviewFrame();
@@ -1261,7 +1322,7 @@ function renderLibrary(sortBy) {
     const card = document.createElement('div');
     card.className = 'lib-card';
     card.innerHTML = `
-      <video src="${item.url}" controls></video>
+      <video src="${item.url}" controls playsinline></video>
       <div class="lib-card-body">
         <div>
           <strong>${item.title}</strong>
