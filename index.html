@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EditMash — Editor de Vídeo Multiplayer</title>
+  <link rel="stylesheet" href="./style.css" />
+  <!-- PeerJS para Multiplayer P2P sem servidor pago -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <!-- NAVBAR GLOBAL -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="btnHome" title="Voltar ao início">
+        <svg class="logo-svg" viewBox="0 0 40 32" fill="none">
+          <line x1="6" y1="27" x2="10" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="10.5" y1="27" x2="14.5" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="15" y1="27" x2="19" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="20" y1="28" x2="24" y2="4" stroke="#111" stroke-width="4.2" stroke-linecap="round"/>
+          <line x1="25" y1="27" x2="29" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="29.5" y1="27" x2="33.5" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="34" y1="27" x2="38" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-name">EditMash</span>
+      </div>
+      <nav class="nav-links" id="mainNavLinks">
+        <button class="nav-btn active" data-view="home">Lobbies</button>
+        <button class="nav-btn" data-view="library">Library</button>
+      </nav>
+    </div>
+
+    <div class="topbar-center hidden" id="matchHeaderInfo">
+      <span class="match-title-badge" id="hdrMatchName">Lobby</span>
+      <span class="players-badge" id="hdrPlayersCount">👥 1</span>
+      <span class="timer-badge" id="hdrMatchTimer">03:00</span>
+    </div>
+
+    <div class="topbar-right">
+      <button class="btn btn-primary btn-sm hidden" id="btnFinishRender">Finalizar & Renderizar</button>
+      <button class="btn btn-outline btn-sm hidden" id="btnLeaveMatch">Sair</button>
+      <div class="user-pill" id="btnEditProfile" title="Editar perfil">
+        <span class="user-avatar" id="uiUserAvatar">F</span>
+        <span class="user-name" id="uiUserName">Player</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: PÁGINA INICIAL (LOBBIES) -->
+  <main id="view-home" class="page-container">
+    <div class="home-actions">
+      <button class="btn btn-primary" id="btnOpenCreate">+ Create</button>
+      <button class="btn btn-outline" id="btnOpenJoin">⌗ Join</button>
+    </div>
+
+    <div class="section-header">
+      <h2>Lobbies Públicos & Presets</h2>
+      <span class="hint-text">Crie uma sala e envie o código para amigos editarem juntos pelo navegador</span>
+    </div>
+
+    <div class="lobbies-grid" id="lobbiesGrid"></div>
+  </main>
+
+  <!-- VIEW 2: LIBRARY (VÍDEOS RENDERIZADOS) -->
+  <main id="view-library" class="page-container hidden">
+    <div class="section-header">
+      <h2>Library</h2>
+      <div class="sort-pills">
+        <button class="pill active" data-sort="recent">📅 Recent</button>
+        <button class="pill" data-sort="popular">♥ Popular</button>
+      </div>
+    </div>
+    <div class="library-grid" id="libraryGrid">
+      <div class="empty-state">Nenhum vídeo renderizado nesta sessão ainda. Entre em um lobby e renderize sua primeira edição!</div>
+    </div>
+  </main>
+
+  <!-- VIEW 3: SALA DE ESPERA (PRE-MATCH) -->
+  <main id="view-waiting" class="page-container hidden">
+    <div class="waiting-layout">
+      <div class="waiting-card">
+        <div class="waiting-top">
+          <div>
+            <h2 id="waitLobbyName">Lobby</h2>
+            <p class="subtext">Compartilhe este código para outros entrarem (funciona em qualquer PC via WebRTC):</p>
+          </div>
+          <button class="code-copy-btn" id="btnCopyCode">
+            <span id="waitLobbyCode">------</span> 📋
+          </button>
+        </div>
+
+        <div class="modifiers-summary" id="waitModifiers"></div>
+
+        <h3>Players (<span id="waitPlayerCount">1</span>)</h3>
+        <div class="players-grid" id="waitPlayersGrid"></div>
+
+        <div class="waiting-footer">
+          <button class="btn btn-primary btn-lg" id="btnStartMatch">▶ Iniciar Partida</button>
+          <span class="subtext hidden" id="waitHostNotice">Aguardando o host iniciar a partida...</span>
+        </div>
+      </div>
+
+      <div class="waiting-chat-card">
+        <h3>Chat</h3>
+        <div class="wait-chat-messages" id="waitChatMessages"></div>
+        <form class="wait-chat-form" id="waitChatForm">
+          <input type="text" id="waitChatInput" placeholder="Digite uma mensagem..." autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm">Enviar</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- VIEW 4: EDITOR MULTIPLAYER -->
+  <main id="view-editor" class="editor-container hidden">
+    <div class="editor-top-split">
+      <!-- PREVIEW PLAYER -->
+      <section class="preview-pane">
+        <div class="canvas-wrapper">
+          <canvas id="previewCanvas" width="1280" height="720"></canvas>
+          <div class="watermark-overlay">MASHED ON EditMash</div>
+        </div>
+      </section>
+
+      <!-- INSPECTOR PANEL -->
+      <aside class="inspector-pane">
+        <div class="inspector-tabs">
+          <button class="insp-tab active" data-tab="video">Video</button>
+          <button class="insp-tab" data-tab="info">Info</button>
+        </div>
+
+        <div id="inspectorEmpty" class="inspector-empty">
+          Selecione um clipe na timeline para editar suas propriedades.
+        </div>
+
+        <div id="inspectorContent" class="inspector-content hidden">
+          <div id="tab-video">
+            <div class="insp-section">
+              <div class="insp-title">
+                <span>TRANSFORM</span>
+                <button class="reset-btn" id="btnResetTransform" title="Resetar">↺</button>
+              </div>
+
+              <div class="insp-row">
+                <label>Zoom</label>
+                <div class="dual-inputs">
+                  <span>X</span><input type="number" step="0.05" id="inpZoomX" />
+                  <button class="link-btn active" id="btnLinkZoom" title="Vincular X/Y">🔗</button>
+                  <span>Y</span><input type="number" step="0.05" id="inpZoomY" />
+                </div>
+              </div>
+
+              <div class="insp-row">
+                <label>Position</label>
+                <div class="dual-inputs">
+                  <span>X</span><input type="number" step="5" id="inpPosX" />
+                  <span>Y</span><input type="number" step="5" id="inpPosY" />
+                </div>
+              </div>
+
+              <div class="insp-row slider-row">
+                <label>Rotation</label>
+                <input type="range" min="-180" max="180" step="1" id="rngRot" />
+                <input type="number" step="1" id="inpRot" class="num-sm" />
+              </div>
+
+              <div class="insp-row">
+                <label>Flip</label>
+                <div class="flip-btns">
+                  <button class="tool-mini" id="btnFlipH" title="Espelhar Horizontal">◫</button>
+                  <button class="tool-mini" id="btnFlipV" title="Espelhar Vertical">⬓</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-title">
+                <span>CROPPING (%)</span>
+                <button class="reset-btn" id="btnResetCrop" title="Resetar">↺</button>
+              </div>
+              <div class="insp-row slider-row">
+                <label>Left</label>
+                <input type="range" min="0" max="48" id="rngCropL" />
+                <input type="number" min="0" max="48" id="inpCropL" class="num-sm" />
+              </div>
+              <div class="insp-row slider-row">
+                <label>Right</label>
+                <input type="range" min="0" max="48" id="rngCropR" />
+                <input type="number" min="0" max="48" id="inpCropR" class="num-sm" />
+              </div>
+              <div class="insp-row slider-row">
+                <label>Top</label>
+                <input type="range" min="0" max="48" id="rngCropT" />
+                <input type="number" min="0" max="48" id="inpCropT" class="num-sm" />
+              </div>
+              <div class="insp-row slider-row">
+                <label>Bottom</label>
+                <input type="range" min="0" max="48" id="rngCropB" />
+                <input type="number" min="0" max="48" id="inpCropB" class="num-sm" />
+              </div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-title">
+                <span>SPEED & AUDIO</span>
+                <button class="reset-btn" id="btnResetSpeed" title="Resetar">↺</button>
+              </div>
+              <div class="insp-row slider-row">
+                <label>Speed %</label>
+                <input type="range" min="25" max="300" step="5" id="rngSpeed" />
+                <input type="number" min="25" max="300" id="inpSpeed" class="num-sm" />
+              </div>
+              <div class="insp-row slider-row">
+                <label>Volume %</label>
+                <input type="range" min="0" max="200" step="5" id="rngVol" />
+                <input type="number" min="0" max="200" id="inpVol" class="num-sm" />
+              </div>
+              <div class="insp-row">
+                <label>Freeze Frame</label>
+                <input type="checkbox" id="chkFreeze" />
+              </div>
+            </div>
+          </div>
+
+          <div id="tab-info" class="hidden">
+            <div class="insp-section" id="clipInfoBox"></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- TIMELINE AREA -->
+    <section class="timeline-pane">
+      <div class="timeline-toolbar">
+        <div class="tb-left">
+          <button class="tb-btn" id="btnPlayPause" title="Play/Pause (Espaço)">▶</button>
+          <span class="timecode" id="uiTimecode">00:00:00</span>
+          <div class="divider-v"></div>
+          <button class="tb-btn active" id="toolSelect" title="Selecionar (A)">↖</button>
+          <button class="tb-btn" id="toolBlade" title="Cortar / Blade (B)">✂</button>
+          <button class="tb-btn active" id="btnSnap" title="Snap / Imã">🧲</button>
+          <div class="divider-v"></div>
+          <button class="tb-btn" id="btnUndo" title="Desfazer (Ctrl+Z)">↶</button>
+          <button class="tb-btn" id="btnDeleteClip" title="Deletar clipe (Del)">🗑</button>
+        </div>
+        <div class="tb-right">
+          <span class="hint-text">Atalhos: Espaço (Play) • A (Mover) • B (Cortar) • Ctrl+C/V • / (Chat)</span>
+          <label class="zoom-label">Zoom
+            <input type="range" min="25" max="140" value="65" id="rngTimelineZoom" />
+          </label>
+        </div>
+      </div>
+
+      <div class="timeline-workspace" id="timelineWorkspace">
+        <div class="track-headers" id="trackHeaders">
+          <div class="ruler-corner"></div>
+        </div>
+        <div class="timeline-scroll" id="timelineScroll">
+          <div class="timeline-ruler" id="timelineRuler"></div>
+          <div class="tracks-container" id="tracksContainer"></div>
+          <div class="playhead" id="playhead">
+            <div class="playhead-cap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHAT FLUTUANTE NO EDITOR -->
+      <div class="editor-chat-box" id="editorChatBox">
+        <div class="editor-chat-log" id="editorChatLog"></div>
+        <form id="editorChatForm">
+          <input type="text" id="editorChatInput" placeholder="Chat: clique aqui ou pressione /" autocomplete="off" />
+        </form>
+      </div>
+
+      <!-- DECK DE CARTAS DE MÍDIA (HOLOGRÁFICO) -->
+      <div class="media-deck-wrapper">
+        <div class="media-deck" id="mediaDeck"></div>
+        <label class="add-media-btn" title="Adicionar Vídeo, Áudio ou Imagem">
+          +
+          <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*" multiple hidden />
+        </label>
+        <div class="deck-counter" id="deckCounter">0 / 20 clips</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 5: RESULTADOS DA RENDERIZAÇÃO -->
+  <main id="view-results" class="page-container hidden">
+    <div class="results-layout">
+      <div class="results-video-card">
+        <div class="results-header">
+          <h2 id="resTitle">Results</h2>
+          <a id="btnDownloadResult" class="btn btn-primary btn-sm" download="editmash-render.webm">⬇ Baixar Vídeo</a>
+        </div>
+        <div id="renderProgressBox" class="render-progress-box">
+          <div class="spinner"></div>
+          <p id="renderStatusText">Renderizando vídeo no navegador... 0%</p>
+          <div class="progress-bar"><div class="progress-fill" id="renderProgressFill"></div></div>
+        </div>
+        <video id="resultVideoPlayer" class="result-player hidden" controls autoplay loop></video>
+      </div>
+
+      <div class="results-stats-card">
+        <h3>Stats</h3>
+        <div class="stat-line"><span>Players</span><strong id="statPlayers">1</strong></div>
+        <div class="stat-line"><span>Timeline</span><strong id="statTimeline">30s</strong></div>
+        <div class="stat-line"><span>Edits</span><strong id="statEdits">0</strong></div>
+        <h3 style="margin-top:20px;">Players</h3>
+        <div class="players-mini-list" id="resPlayersList"></div>
+        <button class="btn btn-outline" id="btnBackToHomeFromResults" style="width:100%;margin-top:20px;">Voltar aos Lobbies</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL: CRIAR LOBBY -->
+  <div class="modal-backdrop hidden" id="modalCreate">
+    <div class="modal-card">
+      <h3>Create Lobby</h3>
+      <form id="formCreateLobby">
+        <label class="field">Nome da Sala
+          <input type="text" id="crtName" value="Quick Chaos" required maxlength="30" />
+        </label>
+        <div class="field">Timeline
+          <div class="seg-group" id="crtTimelineGroup">
+            <button type="button" class="seg-btn" data-val="5">5s</button>
+            <button type="button" class="seg-btn" data-val="15">15s</button>
+            <button type="button" class="seg-btn active" data-val="30">30s</button>
+            <button type="button" class="seg-btn" data-val="60">60s</button>
+          </div>
+        </div>
+        <label class="field">Duração da Partida: <span id="lblCrtDuration">3 min</span>
+          <input type="range" id="crtDuration" min="1" max="10" value="3" />
+        </label>
+        <label class="field">Tracks de Vídeo / Áudio: <span id="lblCrtTracks">4V / 3A</span>
+          <input type="range" id="crtTracks" min="2" max="8" value="4" />
+        </label>
+        <label class="field">Max Volume: <span id="lblCrtVol">100%</span>
+          <input type="range" id="crtVol" min="50" max="200" step="10" value="100" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="modalCreate">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Criar Lobby</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ENTRAR POR CÓDIGO -->
+  <div class="modal-backdrop hidden" id="modalJoin">
+    <div class="modal-card">
+      <h3>Join Lobby</h3>
+      <form id="formJoinLobby">
+        <label class="field">Código da Sala (6 caracteres)
+          <input type="text" id="joinCodeInput" placeholder="Ex: AB12CD" maxlength="8" required style="text-transform:uppercase;letter-spacing:2px;font-weight:700;" />
+        </label>
+        <p class="subtext" id="joinErrorMsg" style="color:#ef4444;"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="modalJoin">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Entrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PERFIL -->
+  <div class="modal-backdrop hidden" id="modalProfile">
+    <div class="modal-card">
+      <h3>Seu Perfil</h3>
+      <form id="formProfile">
+        <label class="field">Nome de Exibição
+          <input type="text" id="profNameInput" maxlength="20" required />
+        </label>
+        <label class="field">Cor de Destaque (na Timeline)
+          <input type="color" id="profColorInput" value="#2563eb" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" data-close="modalProfile">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
