@@ -2,10 +2,12 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EditMash — Editor de Vídeo Multiplayer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>EditMash — Editor Multiplayer Mobile & PC</title>
   <link rel="stylesheet" href="./style.css" />
-  <!-- PeerJS para Multiplayer P2P sem servidor pago -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -37,7 +39,7 @@
     </div>
 
     <div class="topbar-right">
-      <button class="btn btn-primary btn-sm hidden" id="btnFinishRender">Finalizar & Renderizar</button>
+      <button class="btn btn-primary btn-sm hidden" id="btnFinishRender">Render</button>
       <button class="btn btn-outline btn-sm hidden" id="btnLeaveMatch">Sair</button>
       <div class="user-pill" id="btnEditProfile" title="Editar perfil">
         <span class="user-avatar" id="uiUserAvatar">F</span>
@@ -46,7 +48,7 @@
     </div>
   </header>
 
-  <!-- VIEW 1: PÁGINA INICIAL (LOBBIES) -->
+  <!-- VIEW 1: PÁGINA INICIAL -->
   <main id="view-home" class="page-container">
     <div class="home-actions">
       <button class="btn btn-primary" id="btnOpenCreate">+ Create</button>
@@ -55,13 +57,13 @@
 
     <div class="section-header">
       <h2>Lobbies Públicos & Presets</h2>
-      <span class="hint-text">Crie uma sala e envie o código para amigos editarem juntos pelo navegador</span>
+      <span class="hint-text">Crie uma sala e envie o código para amigos editarem juntos no celular ou PC</span>
     </div>
 
     <div class="lobbies-grid" id="lobbiesGrid"></div>
   </main>
 
-  <!-- VIEW 2: LIBRARY (VÍDEOS RENDERIZADOS) -->
+  <!-- VIEW 2: LIBRARY -->
   <main id="view-library" class="page-container hidden">
     <div class="section-header">
       <h2>Library</h2>
@@ -75,14 +77,14 @@
     </div>
   </main>
 
-  <!-- VIEW 3: SALA DE ESPERA (PRE-MATCH) -->
+  <!-- VIEW 3: SALA DE ESPERA -->
   <main id="view-waiting" class="page-container hidden">
     <div class="waiting-layout">
       <div class="waiting-card">
         <div class="waiting-top">
           <div>
             <h2 id="waitLobbyName">Lobby</h2>
-            <p class="subtext">Compartilhe este código para outros entrarem (funciona em qualquer PC via WebRTC):</p>
+            <p class="subtext">Envie este código para entrarem na sala:</p>
           </div>
           <button class="code-copy-btn" id="btnCopyCode">
             <span id="waitLobbyCode">------</span> 📋
@@ -122,15 +124,16 @@
         </div>
       </section>
 
-      <!-- INSPECTOR PANEL -->
-      <aside class="inspector-pane">
+      <!-- INSPECTOR PANEL (Gaveta no Mobile) -->
+      <aside class="inspector-pane" id="inspectorPane">
         <div class="inspector-tabs">
           <button class="insp-tab active" data-tab="video">Video</button>
           <button class="insp-tab" data-tab="info">Info</button>
+          <button class="insp-close-mobile" id="btnCloseInspectorMobile">✕</button>
         </div>
 
         <div id="inspectorEmpty" class="inspector-empty">
-          Selecione um clipe na timeline para editar suas propriedades.
+          Toque em um clipe na timeline para editar zoom, posição, corte e velocidade.
         </div>
 
         <div id="inspectorContent" class="inspector-content hidden">
@@ -167,8 +170,8 @@
               <div class="insp-row">
                 <label>Flip</label>
                 <div class="flip-btns">
-                  <button class="tool-mini" id="btnFlipH" title="Espelhar Horizontal">◫</button>
-                  <button class="tool-mini" id="btnFlipV" title="Espelhar Vertical">⬓</button>
+                  <button class="tool-mini" id="btnFlipH">◫</button>
+                  <button class="tool-mini" id="btnFlipV">⬓</button>
                 </div>
               </div>
             </div>
@@ -176,7 +179,7 @@
             <div class="insp-section">
               <div class="insp-title">
                 <span>CROPPING (%)</span>
-                <button class="reset-btn" id="btnResetCrop" title="Resetar">↺</button>
+                <button class="reset-btn" id="btnResetCrop">↺</button>
               </div>
               <div class="insp-row slider-row">
                 <label>Left</label>
@@ -203,7 +206,7 @@
             <div class="insp-section">
               <div class="insp-title">
                 <span>SPEED & AUDIO</span>
-                <button class="reset-btn" id="btnResetSpeed" title="Resetar">↺</button>
+                <button class="reset-btn" id="btnResetSpeed">↺</button>
               </div>
               <div class="insp-row slider-row">
                 <label>Speed %</label>
@@ -236,16 +239,24 @@
           <button class="tb-btn" id="btnPlayPause" title="Play/Pause (Espaço)">▶</button>
           <span class="timecode" id="uiTimecode">00:00:00</span>
           <div class="divider-v"></div>
-          <button class="tb-btn active" id="toolSelect" title="Selecionar (A)">↖</button>
-          <button class="tb-btn" id="toolBlade" title="Cortar / Blade (B)">✂</button>
-          <button class="tb-btn active" id="btnSnap" title="Snap / Imã">🧲</button>
-          <div class="divider-v"></div>
-          <button class="tb-btn" id="btnUndo" title="Desfazer (Ctrl+Z)">↶</button>
-          <button class="tb-btn" id="btnDeleteClip" title="Deletar clipe (Del)">🗑</button>
+          <button class="tb-btn active" id="toolSelect" title="Mover (A)">↖</button>
+          <button class="tb-btn" id="toolBlade" title="Cortar (B)">✂</button>
+          <button class="tb-btn active" id="btnSnap" title="Snap">🧲</button>
+          <button class="tb-btn" id="btnUndo" title="Desfazer">↶</button>
+          <button class="tb-btn" id="btnDeleteClip" title="Deletar clipe">🗑</button>
+
+          <!-- Botões de gavetas exclusivas para Mobile -->
+          <div class="mobile-only-tools">
+            <div class="divider-v"></div>
+            <button class="tb-chip" id="btnToggleInspMobile">🎛 Inspetor</button>
+            <button class="tb-chip" id="btnToggleDeckMobile">🃏 Mídia</button>
+            <button class="tb-chip" id="btnToggleChatMobile">💬 <span class="unread-dot hidden" id="chatUnreadDot"></span></button>
+          </div>
         </div>
+
         <div class="tb-right">
-          <span class="hint-text">Atalhos: Espaço (Play) • A (Mover) • B (Cortar) • Ctrl+C/V • / (Chat)</span>
-          <label class="zoom-label">Zoom
+          <span class="hint-text desktop-only">Espaço (Play) • A (Mover) • B (Cortar) • Ctrl+C/V • / (Chat)</span>
+          <label class="zoom-label">🔍
             <input type="range" min="25" max="140" value="65" id="rngTimelineZoom" />
           </label>
         </div>
@@ -264,27 +275,36 @@
         </div>
       </div>
 
-      <!-- CHAT FLUTUANTE NO EDITOR -->
+      <!-- CHAT FLUTUANTE -->
       <div class="editor-chat-box" id="editorChatBox">
+        <div class="chat-mobile-header">
+          <span>Chat da Sala</span>
+          <button type="button" id="btnCloseChatMobile">✕</button>
+        </div>
         <div class="editor-chat-log" id="editorChatLog"></div>
         <form id="editorChatForm">
-          <input type="text" id="editorChatInput" placeholder="Chat: clique aqui ou pressione /" autocomplete="off" />
+          <input type="text" id="editorChatInput" placeholder="Chat: toque ou pressione /" autocomplete="off" />
         </form>
       </div>
 
-      <!-- DECK DE CARTAS DE MÍDIA (HOLOGRÁFICO) -->
-      <div class="media-deck-wrapper">
-        <div class="media-deck" id="mediaDeck"></div>
-        <label class="add-media-btn" title="Adicionar Vídeo, Áudio ou Imagem">
-          +
-          <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*" multiple hidden />
-        </label>
-        <div class="deck-counter" id="deckCounter">0 / 20 clips</div>
+      <!-- DECK DE CARTAS HOLOGRÁFICO -->
+      <div class="media-deck-wrapper" id="mediaDeckWrapper">
+        <div class="deck-mobile-hint">Toque na carta para inserir ou arraste para a track</div>
+        <div class="deck-row">
+          <div class="media-deck" id="mediaDeck"></div>
+          <label class="add-media-btn" title="Adicionar Vídeo, Áudio ou Imagem">
+            +
+            <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*" multiple hidden />
+          </label>
+          <div class="deck-counter" id="deckCounter">0/20</div>
+        </div>
       </div>
     </section>
+
+    <div class="mobile-toast hidden" id="mobileToast"></div>
   </main>
 
-  <!-- VIEW 5: RESULTADOS DA RENDERIZAÇÃO -->
+  <!-- VIEW 5: RESULTADOS -->
   <main id="view-results" class="page-container hidden">
     <div class="results-layout">
       <div class="results-video-card">
@@ -297,7 +317,7 @@
           <p id="renderStatusText">Renderizando vídeo no navegador... 0%</p>
           <div class="progress-bar"><div class="progress-fill" id="renderProgressFill"></div></div>
         </div>
-        <video id="resultVideoPlayer" class="result-player hidden" controls autoplay loop></video>
+        <video id="resultVideoPlayer" class="result-player hidden" controls autoplay loop playsinline></video>
       </div>
 
       <div class="results-stats-card">
@@ -312,7 +332,7 @@
     </div>
   </main>
 
-  <!-- MODAL: CRIAR LOBBY -->
+  <!-- MODAIS -->
   <div class="modal-backdrop hidden" id="modalCreate">
     <div class="modal-card">
       <h3>Create Lobby</h3>
@@ -345,7 +365,6 @@
     </div>
   </div>
 
-  <!-- MODAL: ENTRAR POR CÓDIGO -->
   <div class="modal-backdrop hidden" id="modalJoin">
     <div class="modal-card">
       <h3>Join Lobby</h3>
@@ -362,7 +381,6 @@
     </div>
   </div>
 
-  <!-- MODAL: PERFIL -->
   <div class="modal-backdrop hidden" id="modalProfile">
     <div class="modal-card">
       <h3>Seu Perfil</h3>
@@ -370,7 +388,7 @@
         <label class="field">Nome de Exibição
           <input type="text" id="profNameInput" maxlength="20" required />
         </label>
-        <label class="field">Cor de Destaque (na Timeline)
+        <label class="field">Cor de Destaque
           <input type="color" id="profColorInput" value="#2563eb" />
         </label>
         <div class="modal-actions">
