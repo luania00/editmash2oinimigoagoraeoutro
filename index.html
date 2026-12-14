@@ -6,9 +6,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ffffff" />
-  <title>EditMash — Editor Multiplayer Mobile & PC</title>
+  <title>EditMash 2 — Editor Multiplayer</title>
   <link rel="stylesheet" href="./style.css" />
+  <!-- PeerJS (WebRTC P2P), MQTT (Salas Públicas & Relay) e omggif (GIFs Animados) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.min.js"></script>
 </head>
 <body>
   <!-- NAVBAR GLOBAL -->
@@ -24,7 +27,7 @@
           <line x1="29.5" y1="27" x2="33.5" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
           <line x1="34" y1="27" x2="38" y2="5" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-        <span class="brand-name">EditMash</span>
+        <span class="brand-name">EditMash <span class="v2-badge">2</span></span>
       </div>
       <nav class="nav-links" id="mainNavLinks">
         <button class="nav-btn active" data-view="home">Lobbies</button>
@@ -33,6 +36,7 @@
     </div>
 
     <div class="topbar-center hidden" id="matchHeaderInfo">
+      <span class="net-dot" id="netStatusDot" title="Status da conexão multiplayer"></span>
       <span class="match-title-badge" id="hdrMatchName">Lobby</span>
       <span class="players-badge" id="hdrPlayersCount">👥 1</span>
       <span class="timer-badge" id="hdrMatchTimer">03:00</span>
@@ -52,14 +56,22 @@
   <main id="view-home" class="page-container">
     <div class="home-actions">
       <button class="btn btn-primary" id="btnOpenCreate">+ Create</button>
-      <button class="btn btn-outline" id="btnOpenJoin">⌗ Join</button>
+      <button class="btn btn-outline" id="btnOpenJoin">⌗ Join por Código</button>
+      <span class="relay-status" id="globalNetBadge">🟡 Conectando rede pública...</span>
     </div>
 
     <div class="section-header">
-      <h2>Lobbies Públicos & Presets</h2>
-      <span class="hint-text">Crie uma sala e envie o código para amigos editarem juntos no celular ou PC</span>
+      <h2>🌐 Salas Públicas ao Vivo</h2>
+      <span class="hint-text">Salas criadas por jogadores em tempo real</span>
+    </div>
+    <div class="lobbies-grid" id="publicLobbiesGrid" style="margin-bottom:28px;">
+      <div class="empty-state">Nenhuma sala pública ativa no momento. Crie uma em "+ Create"!</div>
     </div>
 
+    <div class="section-header">
+      <h2>⚡ Modelos Rápidos (Presets)</h2>
+      <span class="hint-text">Clique para abrir uma sala pública ou privada instantaneamente</span>
+    </div>
     <div class="lobbies-grid" id="lobbiesGrid"></div>
   </main>
 
@@ -73,7 +85,7 @@
       </div>
     </div>
     <div class="library-grid" id="libraryGrid">
-      <div class="empty-state">Nenhum vídeo renderizado nesta sessão ainda. Entre em um lobby e renderize sua primeira edição!</div>
+      <div class="empty-state">Nenhum vídeo renderizado nesta sessão ainda.</div>
     </div>
   </main>
 
@@ -84,7 +96,7 @@
         <div class="waiting-top">
           <div>
             <h2 id="waitLobbyName">Lobby</h2>
-            <p class="subtext">Envie este código para entrarem na sala:</p>
+            <p class="subtext" id="waitVisibilityLabel">🌐 Sala Pública — Visível para todos</p>
           </div>
           <button class="code-copy-btn" id="btnCopyCode">
             <span id="waitLobbyCode">------</span> 📋
@@ -120,24 +132,61 @@
       <section class="preview-pane">
         <div class="canvas-wrapper">
           <canvas id="previewCanvas" width="1280" height="720"></canvas>
-          <div class="watermark-overlay">MASHED ON EditMash</div>
+          <div class="watermark-overlay">MASHED ON EditMash 2</div>
         </div>
       </section>
 
-      <!-- INSPECTOR PANEL (Gaveta no Mobile) -->
+      <!-- INSPECTOR PANEL -->
       <aside class="inspector-pane" id="inspectorPane">
         <div class="inspector-tabs">
-          <button class="insp-tab active" data-tab="video">Video</button>
+          <button class="insp-tab active" data-tab="video">Propriedades</button>
           <button class="insp-tab" data-tab="info">Info</button>
           <button class="insp-close-mobile" id="btnCloseInspectorMobile">✕</button>
         </div>
 
         <div id="inspectorEmpty" class="inspector-empty">
-          Toque em um clipe na timeline para editar zoom, posição, corte e velocidade.
+          Selecione um clipe (vídeo, GIF, imagem ou texto) na timeline para editar.
         </div>
 
         <div id="inspectorContent" class="inspector-content hidden">
           <div id="tab-video">
+            <!-- SEÇÃO EXCLUSIVA DE TEXTO -->
+            <div class="insp-section hidden" id="inspTextSection">
+              <div class="insp-title"><span>TEXTO</span></div>
+              <textarea id="inpTextContent" rows="2" class="text-area-insp" placeholder="Digite seu texto..."></textarea>
+              <div class="insp-row">
+                <label>Fonte</label>
+                <select id="inpTextFont" class="select-insp">
+                  <option value="Impact, sans-serif">Impact (Meme)</option>
+                  <option value="Arial Black, sans-serif">Arial Black</option>
+                  <option value="'Comic Sans MS', cursive">Comic Sans</option>
+                  <option value="'Courier New', monospace">Monospace</option>
+                  <option value="Georgia, serif">Georgia</option>
+                  <option value="system-ui, sans-serif">Padrão</option>
+                </select>
+              </div>
+              <div class="insp-row slider-row">
+                <label>Tamanho</label>
+                <input type="range" min="18" max="180" id="rngTextSize" />
+                <input type="number" min="12" max="240" id="inpTextSize" class="num-sm" />
+              </div>
+              <div class="insp-row">
+                <label>Cor / Borda</label>
+                <div class="dual-inputs">
+                  <input type="color" id="inpTextColor" value="#ffffff" />
+                  <input type="color" id="inpTextStroke" value="#000000" />
+                  <input type="number" min="0" max="20" id="inpTextStrokeW" class="num-sm" title="Largura da borda" />
+                </div>
+              </div>
+              <div class="insp-row">
+                <label>Fundo</label>
+                <div class="dual-inputs">
+                  <input type="color" id="inpTextBg" value="#000000" />
+                  <input type="range" min="0" max="100" id="rngTextBgOp" title="Opacidade do fundo" />
+                </div>
+              </div>
+            </div>
+
             <div class="insp-section">
               <div class="insp-title">
                 <span>TRANSFORM</span>
@@ -176,31 +225,15 @@
               </div>
             </div>
 
-            <div class="insp-section">
+            <div class="insp-section" id="inspCropSection">
               <div class="insp-title">
                 <span>CROPPING (%)</span>
                 <button class="reset-btn" id="btnResetCrop">↺</button>
               </div>
-              <div class="insp-row slider-row">
-                <label>Left</label>
-                <input type="range" min="0" max="48" id="rngCropL" />
-                <input type="number" min="0" max="48" id="inpCropL" class="num-sm" />
-              </div>
-              <div class="insp-row slider-row">
-                <label>Right</label>
-                <input type="range" min="0" max="48" id="rngCropR" />
-                <input type="number" min="0" max="48" id="inpCropR" class="num-sm" />
-              </div>
-              <div class="insp-row slider-row">
-                <label>Top</label>
-                <input type="range" min="0" max="48" id="rngCropT" />
-                <input type="number" min="0" max="48" id="inpCropT" class="num-sm" />
-              </div>
-              <div class="insp-row slider-row">
-                <label>Bottom</label>
-                <input type="range" min="0" max="48" id="rngCropB" />
-                <input type="number" min="0" max="48" id="inpCropB" class="num-sm" />
-              </div>
+              <div class="insp-row slider-row"><label>Left</label><input type="range" min="0" max="48" id="rngCropL" /><input type="number" min="0" max="48" id="inpCropL" class="num-sm" /></div>
+              <div class="insp-row slider-row"><label>Right</label><input type="range" min="0" max="48" id="rngCropR" /><input type="number" min="0" max="48" id="inpCropR" class="num-sm" /></div>
+              <div class="insp-row slider-row"><label>Top</label><input type="range" min="0" max="48" id="rngCropT" /><input type="number" min="0" max="48" id="inpCropT" class="num-sm" /></div>
+              <div class="insp-row slider-row"><label>Bottom</label><input type="range" min="0" max="48" id="rngCropB" /><input type="number" min="0" max="48" id="inpCropB" class="num-sm" /></div>
             </div>
 
             <div class="insp-section">
@@ -208,20 +241,9 @@
                 <span>SPEED & AUDIO</span>
                 <button class="reset-btn" id="btnResetSpeed">↺</button>
               </div>
-              <div class="insp-row slider-row">
-                <label>Speed %</label>
-                <input type="range" min="25" max="300" step="5" id="rngSpeed" />
-                <input type="number" min="25" max="300" id="inpSpeed" class="num-sm" />
-              </div>
-              <div class="insp-row slider-row">
-                <label>Volume %</label>
-                <input type="range" min="0" max="200" step="5" id="rngVol" />
-                <input type="number" min="0" max="200" id="inpVol" class="num-sm" />
-              </div>
-              <div class="insp-row">
-                <label>Freeze Frame</label>
-                <input type="checkbox" id="chkFreeze" />
-              </div>
+              <div class="insp-row slider-row"><label>Speed %</label><input type="range" min="25" max="300" step="5" id="rngSpeed" /><input type="number" min="25" max="300" id="inpSpeed" class="num-sm" /></div>
+              <div class="insp-row slider-row"><label>Volume %</label><input type="range" min="0" max="200" step="5" id="rngVol" /><input type="number" min="0" max="200" id="inpVol" class="num-sm" /></div>
+              <div class="insp-row"><label>Freeze Frame</label><input type="checkbox" id="chkFreeze" /></div>
             </div>
           </div>
 
@@ -242,20 +264,20 @@
           <button class="tb-btn active" id="toolSelect" title="Mover (A)">↖</button>
           <button class="tb-btn" id="toolBlade" title="Cortar (B)">✂</button>
           <button class="tb-btn active" id="btnSnap" title="Snap">🧲</button>
+          <button class="tb-chip" id="btnAddText" title="Adicionar Texto na timeline">T+ Texto</button>
           <button class="tb-btn" id="btnUndo" title="Desfazer">↶</button>
           <button class="tb-btn" id="btnDeleteClip" title="Deletar clipe">🗑</button>
 
-          <!-- Botões de gavetas exclusivas para Mobile -->
           <div class="mobile-only-tools">
             <div class="divider-v"></div>
-            <button class="tb-chip" id="btnToggleInspMobile">🎛 Inspetor</button>
+            <button class="tb-chip" id="btnToggleInspMobile">🎛 Editar</button>
             <button class="tb-chip" id="btnToggleDeckMobile">🃏 Mídia</button>
             <button class="tb-chip" id="btnToggleChatMobile">💬 <span class="unread-dot hidden" id="chatUnreadDot"></span></button>
           </div>
         </div>
 
         <div class="tb-right">
-          <span class="hint-text desktop-only">Espaço (Play) • A (Mover) • B (Cortar) • Ctrl+C/V • / (Chat)</span>
+          <span class="hint-text desktop-only">Espaço (Play) • A (Mover) • B (Cortar) • T+ (Texto) • / (Chat)</span>
           <label class="zoom-label">🔍
             <input type="range" min="25" max="140" value="65" id="rngTimelineZoom" />
           </label>
@@ -289,12 +311,12 @@
 
       <!-- DECK DE CARTAS HOLOGRÁFICO -->
       <div class="media-deck-wrapper" id="mediaDeckWrapper">
-        <div class="deck-mobile-hint">Toque na carta para inserir ou arraste para a track</div>
+        <div class="deck-mobile-hint">Toque na carta para inserir ou arraste para a track (GIFs animados!)</div>
         <div class="deck-row">
           <div class="media-deck" id="mediaDeck"></div>
-          <label class="add-media-btn" title="Adicionar Vídeo, Áudio ou Imagem">
+          <label class="add-media-btn" title="Adicionar Vídeo, GIF, Áudio ou Imagem">
             +
-            <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*" multiple hidden />
+            <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*,.gif" multiple hidden />
           </label>
           <div class="deck-counter" id="deckCounter">0/20</div>
         </div>
@@ -310,11 +332,11 @@
       <div class="results-video-card">
         <div class="results-header">
           <h2 id="resTitle">Results</h2>
-          <a id="btnDownloadResult" class="btn btn-primary btn-sm" download="editmash-render.webm">⬇ Baixar Vídeo</a>
+          <a id="btnDownloadResult" class="btn btn-primary btn-sm" download="editmash2-render.webm">⬇ Baixar Vídeo</a>
         </div>
         <div id="renderProgressBox" class="render-progress-box">
           <div class="spinner"></div>
-          <p id="renderStatusText">Renderizando vídeo no navegador... 0%</p>
+          <p id="renderStatusText">Preparando mídia e renderizando... 0%</p>
           <div class="progress-bar"><div class="progress-fill" id="renderProgressFill"></div></div>
         </div>
         <video id="resultVideoPlayer" class="result-player hidden" controls autoplay loop playsinline></video>
@@ -332,13 +354,17 @@
     </div>
   </main>
 
-  <!-- MODAIS -->
+  <!-- MODAL: CRIAR LOBBY -->
   <div class="modal-backdrop hidden" id="modalCreate">
     <div class="modal-card">
-      <h3>Create Lobby</h3>
+      <h3>Create Lobby — EditMash 2</h3>
       <form id="formCreateLobby">
         <label class="field">Nome da Sala
           <input type="text" id="crtName" value="Quick Chaos" required maxlength="30" />
+        </label>
+        <label class="field-check">
+          <input type="checkbox" id="crtPublic" checked />
+          <span>🌐 Sala Pública (aparece na tela inicial para todos)</span>
         </label>
         <div class="field">Timeline
           <div class="seg-group" id="crtTimelineGroup">
@@ -365,6 +391,29 @@
     </div>
   </div>
 
+  <!-- MODAL: QUALIDADE DE RENDERIZAÇÃO -->
+  <div class="modal-backdrop hidden" id="modalRenderOpts">
+    <div class="modal-card">
+      <h3>Renderizar Vídeo</h3>
+      <label class="field">Qualidade & FPS
+        <select id="renderQualitySelect" class="select-insp" style="padding:10px;">
+          <option value="720_30">720p HD • 30 FPS (Rápido / Celular)</option>
+          <option value="1080_30" selected>1080p Full HD • 30 FPS (Alta Qualidade)</option>
+          <option value="720_60">720p HD • 60 FPS (Ultra Fluido)</option>
+        </select>
+      </label>
+      <label class="field-check">
+        <input type="checkbox" id="chkAudioLimiter" checked />
+        <span>🔊 Limitador anti-estouro de áudio (recomendado)</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" data-close="modalRenderOpts">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmRender">Iniciar Renderização</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ENTRAR POR CÓDIGO -->
   <div class="modal-backdrop hidden" id="modalJoin">
     <div class="modal-card">
       <h3>Join Lobby</h3>
@@ -381,6 +430,7 @@
     </div>
   </div>
 
+  <!-- MODAL: PERFIL -->
   <div class="modal-backdrop hidden" id="modalProfile">
     <div class="modal-card">
       <h3>Seu Perfil</h3>
