@@ -8,7 +8,6 @@
   <meta name="theme-color" content="#ffffff" />
   <title>EditMash 2 — Editor Multiplayer</title>
   <link rel="stylesheet" href="./style.css" />
-  <!-- PeerJS (WebRTC P2P), MQTT (Salas Públicas & Relay) e omggif (GIFs Animados) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.min.js"></script>
@@ -36,7 +35,7 @@
     </div>
 
     <div class="topbar-center hidden" id="matchHeaderInfo">
-      <span class="net-dot" id="netStatusDot" title="Status da conexão multiplayer"></span>
+      <span class="net-dot" id="netStatusDot" title="Status da conexão"></span>
       <span class="match-title-badge" id="hdrMatchName">Lobby</span>
       <span class="players-badge" id="hdrPlayersCount">👥 1</span>
       <span class="timer-badge" id="hdrMatchTimer">03:00</span>
@@ -45,7 +44,7 @@
     <div class="topbar-right">
       <button class="btn btn-primary btn-sm hidden" id="btnFinishRender">Render</button>
       <button class="btn btn-outline btn-sm hidden" id="btnLeaveMatch">Sair</button>
-      <div class="user-pill" id="btnEditProfile" title="Editar perfil">
+      <div class="user-pill" id="btnEditProfile" title="Editar perfil e foto">
         <span class="user-avatar" id="uiUserAvatar">F</span>
         <span class="user-name" id="uiUserName">Player</span>
       </div>
@@ -64,13 +63,13 @@
       <h2>🌐 Salas Públicas ao Vivo</h2>
       <span class="hint-text">Salas criadas por jogadores em tempo real</span>
     </div>
-    <div class="lobbies-grid" id="publicLobbiesGrid" style="margin-bottom:28px;">
+    <div class="lobbies-grid" id="publicLobbiesGrid" style="margin-bottom:26px;">
       <div class="empty-state">Nenhuma sala pública ativa no momento. Crie uma em "+ Create"!</div>
     </div>
 
     <div class="section-header">
       <h2>⚡ Modelos Rápidos (Presets)</h2>
-      <span class="hint-text">Clique para abrir uma sala pública ou privada instantaneamente</span>
+      <span class="hint-text">Inclui o modo clássico e o modo Ilimitado estilo CapCut/Vegas</span>
     </div>
     <div class="lobbies-grid" id="lobbiesGrid"></div>
   </main>
@@ -128,6 +127,34 @@
   <!-- VIEW 4: EDITOR MULTIPLAYER -->
   <main id="view-editor" class="editor-container hidden">
     <div class="editor-top-split">
+      <!-- MEDIA BIN ESTILO CAPCUT / VEGAS (APENAS NO MODO ILIMITADO) -->
+      <aside class="media-bin-pane hidden" id="mediaBinPane">
+        <div class="bin-header">
+          <div class="bin-title-row">
+            <span>📁 Media Bin</span>
+            <span class="bin-inf-badge" id="binCountBadge">0 / ∞</span>
+            <button class="insp-close-mobile" id="btnCloseBinMobile">✕</button>
+          </div>
+          <div class="bin-actions-row">
+            <input type="text" id="binSearchInput" placeholder="Buscar asset..." />
+            <label class="btn btn-primary btn-sm bin-import-btn">
+              + Importar
+              <input type="file" id="binFileUploadInput" accept="video/*,audio/*,image/*,.gif" multiple hidden />
+            </label>
+          </div>
+          <div class="bin-filter-pills" id="binFilterPills">
+            <button class="bin-pill active" data-filter="all">Todos</button>
+            <button class="bin-pill" data-filter="video">Vídeo</button>
+            <button class="bin-pill" data-filter="gif">GIF</button>
+            <button class="bin-pill" data-filter="audio">Áudio</button>
+            <button class="bin-pill" data-filter="image">Imagem</button>
+          </div>
+        </div>
+        <div class="bin-grid" id="mediaBinGrid">
+          <div class="bin-empty">Clique em "+ Importar" para adicionar quantos vídeos, GIFs, áudios e imagens quiser!</div>
+        </div>
+      </aside>
+
       <!-- PREVIEW PLAYER -->
       <section class="preview-pane">
         <div class="canvas-wrapper">
@@ -187,6 +214,7 @@
               </div>
             </div>
 
+            <!-- TRANSFORM -->
             <div class="insp-section">
               <div class="insp-title">
                 <span>TRANSFORM</span>
@@ -225,6 +253,38 @@
               </div>
             </div>
 
+            <!-- CHROMA KEY -->
+            <div class="insp-section" id="inspChromaSection">
+              <div class="insp-title">
+                <span>CHROMA KEY</span>
+                <button class="reset-btn" id="btnResetChroma" title="Resetar">↺</button>
+              </div>
+              <div class="insp-row">
+                <label>Ativar</label>
+                <input type="checkbox" id="chkChroma" />
+              </div>
+              <div class="insp-row">
+                <label>Cor</label>
+                <div class="dual-inputs">
+                  <input type="color" id="inpChromaColor" value="#00ff00" />
+                  <button type="button" class="chroma-preset" data-color="#00ff00" style="background:#00ff00;" title="Verde"></button>
+                  <button type="button" class="chroma-preset" data-color="#0000ff" style="background:#0000ff;" title="Azul"></button>
+                  <button type="button" class="chroma-preset" data-color="#000000" style="background:#000000;" title="Preto"></button>
+                </div>
+              </div>
+              <div class="insp-row slider-row">
+                <label>Tolerância</label>
+                <input type="range" min="5" max="100" id="rngChromaSim" />
+                <input type="number" min="5" max="100" id="inpChromaSim" class="num-sm" />
+              </div>
+              <div class="insp-row slider-row">
+                <label>Suavidade</label>
+                <input type="range" min="0" max="40" id="rngChromaSmooth" />
+                <input type="number" min="0" max="40" id="inpChromaSmooth" class="num-sm" />
+              </div>
+            </div>
+
+            <!-- CROPPING -->
             <div class="insp-section" id="inspCropSection">
               <div class="insp-title">
                 <span>CROPPING (%)</span>
@@ -236,6 +296,7 @@
               <div class="insp-row slider-row"><label>Bottom</label><input type="range" min="0" max="48" id="rngCropB" /><input type="number" min="0" max="48" id="inpCropB" class="num-sm" /></div>
             </div>
 
+            <!-- SPEED & AUDIO -->
             <div class="insp-section">
               <div class="insp-title">
                 <span>SPEED & AUDIO</span>
@@ -268,18 +329,23 @@
           <button class="tb-btn" id="btnUndo" title="Desfazer">↶</button>
           <button class="tb-btn" id="btnDeleteClip" title="Deletar clipe">🗑</button>
 
+          <div class="divider-v"></div>
+          <!-- Toggle do Chat disponível em PC e Mobile -->
+          <button class="tb-chip active" id="btnToggleChatAll" title="Mostrar ou esconder o chat da tela">
+            💬 Chat <span class="unread-dot hidden" id="chatUnreadDot"></span>
+          </button>
+
+          <!-- Botões extras para Mobile -->
           <div class="mobile-only-tools">
-            <div class="divider-v"></div>
             <button class="tb-chip" id="btnToggleInspMobile">🎛 Editar</button>
-            <button class="tb-chip" id="btnToggleDeckMobile">🃏 Mídia</button>
-            <button class="tb-chip" id="btnToggleChatMobile">💬 <span class="unread-dot hidden" id="chatUnreadDot"></span></button>
+            <button class="tb-chip" id="btnToggleAssetsMobile">📁 Mídia</button>
           </div>
         </div>
 
         <div class="tb-right">
           <span class="hint-text desktop-only">Espaço (Play) • A (Mover) • B (Cortar) • T+ (Texto) • / (Chat)</span>
           <label class="zoom-label">🔍
-            <input type="range" min="25" max="140" value="65" id="rngTimelineZoom" />
+            <input type="range" min="15" max="140" value="65" id="rngTimelineZoom" />
           </label>
         </div>
       </div>
@@ -297,19 +363,19 @@
         </div>
       </div>
 
-      <!-- CHAT FLUTUANTE -->
+      <!-- CHAT FLUTUANTE (pode ser ocultado pelo X ou pelo botão Chat) -->
       <div class="editor-chat-box" id="editorChatBox">
-        <div class="chat-mobile-header">
+        <div class="chat-header">
           <span>Chat da Sala</span>
-          <button type="button" id="btnCloseChatMobile">✕</button>
+          <button type="button" id="btnCloseChat" title="Tirar chat da tela">✕</button>
         </div>
         <div class="editor-chat-log" id="editorChatLog"></div>
         <form id="editorChatForm">
-          <input type="text" id="editorChatInput" placeholder="Chat: toque ou pressione /" autocomplete="off" />
+          <input type="text" id="editorChatInput" placeholder="Chat: clique ou pressione /" autocomplete="off" />
         </form>
       </div>
 
-      <!-- DECK DE CARTAS HOLOGRÁFICO -->
+      <!-- DECK DE CARTAS HOLOGRÁFICO (APENAS NO MODO CLÁSSICO 20 CLIPS) -->
       <div class="media-deck-wrapper" id="mediaDeckWrapper">
         <div class="deck-mobile-hint">Toque na carta para inserir ou arraste para a track (GIFs animados!)</div>
         <div class="deck-row">
@@ -356,7 +422,7 @@
 
   <!-- MODAL: CRIAR LOBBY -->
   <div class="modal-backdrop hidden" id="modalCreate">
-    <div class="modal-card">
+    <div class="modal-card modal-scroll">
       <h3>Create Lobby — EditMash 2</h3>
       <form id="formCreateLobby">
         <label class="field">Nome da Sala
@@ -364,21 +430,34 @@
         </label>
         <label class="field-check">
           <input type="checkbox" id="crtPublic" checked />
-          <span>🌐 Sala Pública (aparece na tela inicial para todos)</span>
+          <span>🌐 Sala Pública (aparece na tela inicial)</span>
         </label>
-        <div class="field">Timeline
-          <div class="seg-group" id="crtTimelineGroup">
+        <label class="field-check unlimited-check">
+          <input type="checkbox" id="crtUnlimited" />
+          <span>♾ Modo Ilimitado de Assets (Media Bin estilo CapCut/Vegas)</span>
+        </label>
+        <div class="field">Duração da Timeline
+          <div class="seg-group-wrap" id="crtTimelineGroup">
             <button type="button" class="seg-btn" data-val="5">5s</button>
+            <button type="button" class="seg-btn" data-val="10">10s</button>
             <button type="button" class="seg-btn" data-val="15">15s</button>
             <button type="button" class="seg-btn active" data-val="30">30s</button>
             <button type="button" class="seg-btn" data-val="60">60s</button>
+            <button type="button" class="seg-btn" data-val="90">90s</button>
+            <button type="button" class="seg-btn" data-val="120">2m</button>
+            <button type="button" class="seg-btn" data-val="180">3m</button>
+            <button type="button" class="seg-btn" data-val="300">5m</button>
           </div>
         </div>
-        <label class="field">Duração da Partida: <span id="lblCrtDuration">3 min</span>
-          <input type="range" id="crtDuration" min="1" max="10" value="3" />
+        <label class="field-check">
+          <input type="checkbox" id="crtNoTimer" />
+          <span>🕰 Sem Timer de Partida (edição livre)</span>
+        </label>
+        <label class="field" id="crtDurationField">Duração da Partida: <span id="lblCrtDuration">3 min</span>
+          <input type="range" id="crtDuration" min="1" max="30" value="3" />
         </label>
         <label class="field">Tracks de Vídeo / Áudio: <span id="lblCrtTracks">4V / 3A</span>
-          <input type="range" id="crtTracks" min="2" max="8" value="4" />
+          <input type="range" id="crtTracks" min="2" max="10" value="4" />
         </label>
         <label class="field">Max Volume: <span id="lblCrtVol">100%</span>
           <input type="range" id="crtVol" min="50" max="200" step="10" value="100" />
@@ -430,11 +509,21 @@
     </div>
   </div>
 
-  <!-- MODAL: PERFIL -->
+  <!-- MODAL: PERFIL COM FOTO -->
   <div class="modal-backdrop hidden" id="modalProfile">
     <div class="modal-card">
       <h3>Seu Perfil</h3>
       <form id="formProfile">
+        <div class="profile-photo-row">
+          <div class="prof-avatar-big" id="profAvatarPreview">F</div>
+          <div class="prof-photo-btns">
+            <label class="btn btn-outline btn-sm">
+              📷 Escolher Foto
+              <input type="file" id="profPhotoInput" accept="image/*" hidden />
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="btnRemoveProfPhoto">Remover</button>
+          </div>
+        </div>
         <label class="field">Nome de Exibição
           <input type="text" id="profNameInput" maxlength="20" required />
         </label>
