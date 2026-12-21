@@ -1,5 +1,6 @@
 // ============================================================
-// EditMash 2 — v3 Completa (Corrigida & Otimizada)
+// EditMash 2 — v5 Completa
+// Deduplicação MQTT+PeerJS • Botão Flutuante Media Bin Mobile
 // Foto de Perfil • Chat Toggle • Chroma Key • GIFs • Texto
 // Mais Tempos • Modo Ilimitado (CapCut/Vegas) • Salas Públicas
 // ============================================================
@@ -85,6 +86,7 @@ let state = {
 
 const publicLobbiesMap = new Map();
 const incomingChunks = new Map();
+const seenMsgIds = new Set();
 let clipboardClip = null;
 
 let mqttClient = null;
@@ -159,6 +161,28 @@ function setChatVisible(visible) {
 
 $('btnToggleChatAll')?.addEventListener('click', () => setChatVisible(!state.chatVisible));
 $('btnCloseChat')?.addEventListener('click', () => setChatVisible(false));
+
+// ---------- BOTÃO FLUTUANTE MOBILE DO MEDIA BIN ----------
+function syncMobileFabState() {
+  const anyOpen =
+    $('mediaBinPane')?.classList.contains('mobile-open') ||
+    $('mediaDeckWrapper')?.classList.contains('mobile-open') ||
+    $('inspectorPane')?.classList.contains('mobile-open');
+  document.body.classList.toggle('mobile-drawer-open', !!anyOpen);
+}
+
+$('btnMobileBinFab')?.addEventListener('click', () => {
+  if (state.lobbyConfig.unlimitedAssets) {
+    $('mediaBinPane')?.classList.add('mobile-open');
+    $('mediaDeckWrapper')?.classList.remove('mobile-open');
+  } else {
+    $('mediaDeckWrapper')?.classList.add('mobile-open');
+    $('mediaBinPane')?.classList.remove('mobile-open');
+  }
+  $('inspectorPane')?.classList.remove('mobile-open');
+  if (state.chatVisible && window.innerWidth <= 820) setChatVisible(false);
+  syncMobileFabState();
+});
 
 // ---------- REDE PÚBLICA MQTT ----------
 function initGlobalNetwork() {
@@ -268,6 +292,7 @@ function switchView(viewName) {
   $('btnFinishRender').classList.toggle('hidden', !(viewName === 'editor' && state.isHost));
   $('btnLeaveMatch').classList.toggle('hidden', !['waiting', 'editor'].includes(viewName));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
+  if (viewName !== 'editor') document.body.classList.remove('mobile-drawer-open');
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -283,9 +308,16 @@ $('btnToggleInspMobile')?.addEventListener('click', () => {
   $('inspectorPane')?.classList.toggle('mobile-open');
   $('mediaBinPane')?.classList.remove('mobile-open');
   $('mediaDeckWrapper')?.classList.remove('mobile-open');
+  syncMobileFabState();
 });
-$('btnCloseInspectorMobile')?.addEventListener('click', () => $('inspectorPane')?.classList.remove('mobile-open'));
-$('btnCloseBinMobile')?.addEventListener('click', () => $('mediaBinPane')?.classList.remove('mobile-open'));
+$('btnCloseInspectorMobile')?.addEventListener('click', () => {
+  $('inspectorPane')?.classList.remove('mobile-open');
+  syncMobileFabState();
+});
+$('btnCloseBinMobile')?.addEventListener('click', () => {
+  $('mediaBinPane')?.classList.remove('mobile-open');
+  syncMobileFabState();
+});
 
 $('btnToggleAssetsMobile')?.addEventListener('click', () => {
   if (state.lobbyConfig.unlimitedAssets) {
@@ -294,6 +326,7 @@ $('btnToggleAssetsMobile')?.addEventListener('click', () => {
     $('mediaDeckWrapper')?.classList.toggle('mobile-open');
   }
   $('inspectorPane')?.classList.remove('mobile-open');
+  syncMobileFabState();
 });
 
 // Presets
@@ -407,7 +440,7 @@ $('formJoinLobby').addEventListener('submit', (e) => {
   joinExistingLobby(code);
 });
 
-// ---------- REDE HÍBRIDA MULTIPLAYER ----------
+// ---------- REDE HÍBRIDA MULTIPLAYER (COM DEDUPLICAÇÃO) ----------
 const ICE_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -415,6 +448,10 @@ const ICE_CONFIG = {
     { urls: 'stun:stun.cloudflare.com:3478' }
   ]
 };
+
+function makeMsgId() {
+  return userProfile.id + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
 
 function cleanupNetwork() {
   if (state.isHost && state.lobbyConfig.isPublic && state.lobbyCode) {
@@ -444,6 +481,7 @@ function resetMatchState(config, code, isHost) {
   state.matchSecondsLeft = config.duration * 60;
   state.binFilter = 'all';
   state.binSearch = '';
+  seenMsgIds.clear();
   mediaCache.clear();
   $('waitChatMessages').innerHTML = '';
   $('editorChatLog').innerHTML = '';
@@ -466,6 +504,7 @@ function publishPublicLobbyHeartbeat() {
 }
 
 function broadcastMsg(msg) {
+  if (!msg._id) msg._id = makeMsgId();
   if (bc) bc.postMessage({ senderId: userProfile.id, msg });
   if (mqttClient?.connected && state.lobbyCode && msg.type !== 'ASSET_CHUNK') {
     mqttClient.publish(`editmash2/room/${state.lobbyCode}`, JSON.stringify({ senderId: userProfile.id, msg }));
@@ -486,7 +525,7 @@ async function broadcastAssetChunked(asset, targetConn = null) {
   const CHUNK_SIZE = 48 * 1024;
   const bytes = new Uint8Array(asset.arrayBuffer);
   const totalChunks = Math.ceil(bytes.length / CHUNK_SIZE);
-  const meta = { type: 'ASSET_META', id: asset.id, name: asset.name, assetType: asset.type, mime: asset.mime, duration: asset.duration, totalChunks };
+  const meta = { _id: makeMsgId(), type: 'ASSET_META', id: asset.id, name: asset.name, assetType: asset.type, mime: asset.mime, duration: asset.duration, totalChunks };
 
   const sendPacket = (pkt) => {
     if (targetConn) { if (targetConn.open) targetConn.send(pkt); }
@@ -530,7 +569,7 @@ function hostNewLobby(config) {
         clientConns.forEach(other => { if (other.open && other.peer !== conn.peer) other.send(data); });
       });
       conn.on('open', async () => {
-        conn.send({ type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
+        conn.send({ _id: makeMsgId(), type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
         for (const a of state.assets) await broadcastAssetChunked(a, conn);
       });
     });
@@ -559,15 +598,15 @@ function joinExistingLobby(code) {
       }
     }, 1000);
   } else {
-    bc.postMessage({ senderId: userProfile.id, msg: { type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } } });
-    bc.postMessage({ senderId: userProfile.id, msg: { type: 'REQ_SYNC', requesterId: userProfile.id } });
+    bc.postMessage({ senderId: userProfile.id, msg: { _id: makeMsgId(), type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } } });
+    bc.postMessage({ senderId: userProfile.id, msg: { _id: makeMsgId(), type: 'REQ_SYNC', requesterId: userProfile.id } });
   }
 
   if (window.Peer) {
     peer = new Peer({ config: ICE_CONFIG });
     peer.on('open', () => {
       hostConn = peer.connect('editmash2-v1-' + code, { reliable: true });
-      hostConn.on('open', () => hostConn.send({ type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } }));
+      hostConn.on('open', () => hostConn.send({ _id: makeMsgId(), type: 'PLAYER_JOIN', player: { ...userProfile, isHost: false } }));
       hostConn.on('data', (data) => handleNetworkMessage(data));
     });
   }
@@ -577,6 +616,15 @@ function joinExistingLobby(code) {
 
 async function handleNetworkMessage(msg) {
   if (!msg || !msg.type) return;
+
+  // Bloqueia mensagens/edições duplicadas vindas do MQTT + PeerJS + BroadcastChannel
+  if (msg._id) {
+    if (seenMsgIds.has(msg._id)) return;
+    seenMsgIds.add(msg._id);
+    if (seenMsgIds.size > 400) {
+      seenMsgIds.delete(seenMsgIds.values().next().value);
+    }
+  }
 
   switch (msg.type) {
     case 'REQ_SYNC':
@@ -766,6 +814,7 @@ function enterEditorView() {
   $('mediaBinPane')?.classList.toggle('hidden', !isUnlimited);
   $('mediaDeckWrapper')?.classList.toggle('hidden', isUnlimited);
   if ($('btnToggleAssetsMobile')) $('btnToggleAssetsMobile').textContent = isUnlimited ? '📁 Bin' : '🃏 Mídia';
+  if ($('fabBinLabel')) $('fabBinLabel').textContent = isUnlimited ? '📁 Media Bin' : '🃏 Mídia';
 
   setChatVisible(window.innerWidth > 820);
 
@@ -777,6 +826,7 @@ function enterEditorView() {
   renderTimelineClips();
   startMatchTimer();
   renderPreviewFrame();
+  syncMobileFabState();
 }
 
 function startMatchTimer() {
@@ -915,6 +965,7 @@ async function addLocalMediaFile(file) {
 }
 
 function renderAssetsUI() {
+  if ($('fabBinCount')) $('fabBinCount').textContent = state.assets.length;
   if (state.lobbyConfig.unlimitedAssets) renderMediaBin();
   else renderMediaDeck();
 }
@@ -977,6 +1028,7 @@ function closeMobileAssets() {
   if (window.innerWidth <= 820) {
     $('mediaDeckWrapper')?.classList.remove('mobile-open');
     $('mediaBinPane')?.classList.remove('mobile-open');
+    syncMobileFabState();
   }
 }
 
@@ -1069,7 +1121,10 @@ $('btnAddText').addEventListener('click', () => {
   renderTimelineClips();
   syncInspectorFromClip();
   renderPreviewFrame();
-  if (window.innerWidth <= 820) $('inspectorPane').classList.add('mobile-open');
+  if (window.innerWidth <= 820) {
+    $('inspectorPane').classList.add('mobile-open');
+    syncMobileFabState();
+  }
 });
 
 // ---------- TIMELINE ----------
