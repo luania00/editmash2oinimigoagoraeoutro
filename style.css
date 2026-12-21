@@ -31,10 +31,12 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 .nav-btn { background: transparent; border: none; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--muted); font-size: 13px; }
 .nav-btn.active, .nav-btn:hover { background: #f1f5f9; color: var(--text); }
 
-.net-dot { width: 9px; height: 9px; border-radius: 50%; background: #eab308; display: inline-block; }
+.net-dot { width: 9px; height: 9px; border-radius: 50%; background: #eab308; display: inline-block; flex-shrink: 0; }
 .net-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
 .match-title-badge { font-weight: 700; font-size: 13px; max-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.players-badge { background: #f1f5f9; padding: 4px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.players-badge { background: #f1f5f9; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); color: var(--text); }
+.players-btn { cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 4px; touch-action: manipulation; }
+.players-btn:hover { background: #eff6ff; border-color: #93c5fd; color: var(--primary); }
 .timer-badge { background: var(--danger); color: #fff; padding: 4px 8px; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 12px; }
 .timer-badge.free-mode { background: #0f172a; }
 
@@ -45,6 +47,7 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 
 /* BUTTONS */
 .btn { border: none; border-radius: 10px; padding: 10px 16px; font-weight: 600; cursor: pointer; font-size: 14px; transition: 0.15s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; touch-action: manipulation; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 .btn-lg { padding: 12px 22px; font-size: 15px; }
 .btn-primary { background: var(--primary); color: #fff; }
@@ -66,6 +69,7 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 .lobby-code { font-size: 11px; font-weight: 700; color: var(--muted); background: #f1f5f9; padding: 3px 8px; border-radius: 6px; font-family: monospace; }
 .lobby-pro-badge { font-size: 10px; font-weight: 800; color: #6d28d9; background: #ede9fe; padding: 3px 8px; border-radius: 6px; }
 .lobby-live-badge { font-size: 11px; font-weight: 700; color: #15803d; background: #dcfce7; padding: 3px 8px; border-radius: 6px; }
+.lobby-closed-badge { font-size: 11px; font-weight: 700; color: #b91c1c; background: #fee2e2; padding: 3px 8px; border-radius: 6px; }
 .lobby-title { font-size: 16px; font-weight: 700; }
 .lobby-specs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
 .lobby-specs span { background: #f8fafc; border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; }
@@ -75,6 +79,7 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 .waiting-card, .waiting-chat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .waiting-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
 .code-copy-btn { background: #eff6ff; border: 1px solid #bfdbfe; color: var(--primary); font-family: monospace; font-size: 17px; font-weight: 800; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.code-copy-sm { font-size: 13px; padding: 5px 9px; border-radius: 8px; }
 .players-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .player-tile { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #f8fafc; font-weight: 600; font-size: 13px; }
 .modifiers-summary { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -82,6 +87,19 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 .wait-chat-messages { flex: 1; min-height: 200px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .wait-chat-form { display: flex; gap: 8px; }
 .wait-chat-form input { flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+
+/* MODAL DE JOGADORES */
+.players-modal-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.midjoin-box { background: #eff6ff; border: 1px solid #bfdbfe; padding: 8px 10px; border-radius: 8px; color: #1e40af; }
+.players-modal-list { display: flex; flex-direction: column; gap: 8px; max-height: 45dvh; overflow-y: auto; }
+.player-modal-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: #f8fafc;
+}
+.player-modal-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.player-modal-name { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-modal-meta { font-size: 11px; color: var(--muted); }
+.player-color-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; }
 
 /* EDITOR WORKSPACE */
 .editor-container { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #fff; position: relative; }
@@ -170,17 +188,17 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 .zoom-label input { width: 65px; }
 
 .timeline-workspace { flex: 1; display: flex; overflow: hidden; position: relative; }
-.track-headers { width: 58px; border-right: 1px solid var(--border); background: #fff; flex-shrink: 0; overflow: hidden; }
-.ruler-corner { height: 28px; border-bottom: 1px solid var(--border); background: #f8fafc; }
-.track-header-item { height: 46px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; font-weight: 700; }
-.dot { width: 7px; height: 7px; border-radius: 50%; }
+.track-headers { width: 62px; border-right: 1px solid var(--border); background: #fff; flex-shrink: 0; overflow: hidden; padding-bottom: 24px; }
+.ruler-corner { height: 28px; border-bottom: 1px solid var(--border); background: #f8fafc; position: sticky; top: 0; z-index: 5; }
+.track-header-item { height: 46px; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 700; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .dot.video { background: var(--video-accent); }
 .dot.audio { background: var(--audio-accent); }
 
 .timeline-scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; position: relative; background: #fff; }
 .timeline-ruler { height: 28px; border-bottom: 1px solid var(--border); background: #f8fafc; position: sticky; top: 0; z-index: 10; cursor: pointer; touch-action: none; }
 .ruler-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #cbd5e1; font-size: 10px; color: var(--muted); padding-left: 4px; padding-top: 3px; pointer-events: none; }
-.tracks-container { position: relative; }
+.tracks-container { position: relative; padding-bottom: 24px; }
 .track-row { height: 46px; border-bottom: 1px solid #f1f5f9; position: relative; }
 .track-row.drag-over { background: #dbeafe; }
 
@@ -210,7 +228,7 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
 
 /* CHAT FLUTUANTE */
 .editor-chat-box {
-  position: absolute; bottom: 12px; left: 68px; width: 265px; z-index: 25;
+  position: absolute; bottom: 12px; left: 72px; width: 265px; z-index: 25;
   background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(8px); border-radius: 10px; padding: 8px;
   color: #fff; transition: opacity 0.25s; opacity: 0.55;
 }
@@ -327,6 +345,7 @@ html, body { height: 100dvh; background: var(--bg); color: var(--text); display:
   .desktop-only { display: none !important; }
   .mobile-only-tools { display: flex; align-items: center; gap: 4px; }
   .brand-name { font-size: 15px; }
+  .match-title-badge { display: none; }
   .user-name { display: none; }
   .user-pill { padding: 3px; }
   .page-container { padding: 14px; }
