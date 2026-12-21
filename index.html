@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ffffff" />
   <title>EditMash 2 — Editor Multiplayer</title>
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.min.js"></script>
@@ -37,7 +37,9 @@
     <div class="topbar-center hidden" id="matchHeaderInfo">
       <span class="net-dot" id="netStatusDot" title="Status da conexão"></span>
       <span class="match-title-badge" id="hdrMatchName">Lobby</span>
-      <span class="players-badge" id="hdrPlayersCount">👥 1</span>
+      <button type="button" class="players-badge players-btn" id="btnOpenPlayers" title="Ver jogadores na partida">
+        👥 <span id="hdrPlayersCountNum">1</span>
+      </button>
       <span class="timer-badge" id="hdrMatchTimer">03:00</span>
     </div>
 
@@ -420,6 +422,30 @@
     </div>
   </main>
 
+  <!-- MODAL: JOGADORES NA PARTIDA -->
+  <div class="modal-backdrop hidden" id="modalPlayers">
+    <div class="modal-card modal-scroll">
+      <div class="players-modal-header">
+        <h3>👥 Jogadores (<span id="modalPlayersTotal">1</span>)</h3>
+        <button type="button" class="code-copy-btn code-copy-sm" id="btnCopyCodeInMatch">
+          <span id="modalLobbyCode">------</span> 📋
+        </button>
+      </div>
+
+      <label class="field-check midjoin-box hidden" id="hostMidJoinWrap">
+        <input type="checkbox" id="chkLiveAllowMidJoin" checked />
+        <span>🚪 Permitir entrar durante a partida</span>
+      </label>
+      <p class="subtext" id="guestMidJoinStatus"></p>
+
+      <div class="players-modal-list" id="modalPlayersList"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-close="modalPlayers">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: CRIAR LOBBY -->
   <div class="modal-backdrop hidden" id="modalCreate">
     <div class="modal-card modal-scroll">
@@ -431,6 +457,10 @@
         <label class="field-check">
           <input type="checkbox" id="crtPublic" checked />
           <span>🌐 Sala Pública (aparece na tela inicial)</span>
+        </label>
+        <label class="field-check">
+          <input type="checkbox" id="crtAllowMidJoin" checked />
+          <span>🚪 Permitir entrar durante a partida</span>
         </label>
         <label class="field-check unlimited-check">
           <input type="checkbox" id="crtUnlimited" />
@@ -457,7 +487,7 @@
           <input type="range" id="crtDuration" min="1" max="30" value="3" />
         </label>
         <label class="field">Tracks de Vídeo / Áudio: <span id="lblCrtTracks">4V / 3A</span>
-          <input type="range" id="crtTracks" min="2" max="10" value="4" />
+          <input type="range" id="crtTracks" min="2" max="50" value="4" />
         </label>
         <label class="field">Max Volume: <span id="lblCrtVol">100%</span>
           <input type="range" id="crtVol" min="50" max="200" step="10" value="100" />
@@ -538,6 +568,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>
