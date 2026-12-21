@@ -1,7 +1,8 @@
 // ============================================================
-// EditMash 2 — v6 Completa
-// Bloqueio/Liberação de Entrada na Partida • Até 50V/49A Tracks
-// Botão/Modal de Jogadores na Partida • Deduplicação MQTT+PeerJS
+// EditMash 2 — v7 Completa
+// Limite de Assets Configurável (5 a 200 + ao vivo no 1/20!)
+// Bloqueio/Liberação de Entrada • Até 50V/49A Tracks
+// Botão/Modal de Jogadores • Deduplicação MQTT+PeerJS
 // Botão Flutuante Media Bin Mobile • Foto de Perfil • Chat Toggle
 // Chroma Key • GIFs • Texto • Mais Tempos • Salas Públicas
 // ============================================================
@@ -53,17 +54,17 @@ async function processAvatarFile(file) {
 }
 
 const PRESET_LOBBIES = [
-  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
-  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: false },
-  { name: 'Layer Madness', timeline: 60, duration: 5, tracks: 12, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: true, allowMidJoin: true },
-  { name: 'Pro Studio (Ilimitado)', timeline: 120, duration: 15, tracks: 15, maxVol: 150, isPublic: true, unlimitedAssets: true, noTimer: true, allowMidJoin: true }
+  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150, maxAssets: 20, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
+  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100, maxAssets: 25, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: false },
+  { name: 'Layer Madness', timeline: 60, duration: 5, tracks: 12, maxVol: 150, maxAssets: 50, isPublic: true, unlimitedAssets: false, noTimer: true, allowMidJoin: true },
+  { name: 'Pro Studio (Ilimitado)', timeline: 120, duration: 15, tracks: 15, maxVol: 150, maxAssets: 200, isPublic: true, unlimitedAssets: true, noTimer: true, allowMidJoin: true }
 ];
 
 let state = {
   view: 'home',
   isHost: false,
   lobbyCode: '',
-  lobbyConfig: { name: 'Quick Chaos', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
+  lobbyConfig: { name: 'Quick Chaos', timeline: 30, duration: 3, tracks: 4, maxVol: 100, maxAssets: 20, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
   players: [],
   assets: [],
   clips: [],
@@ -182,18 +183,26 @@ $('btnMobileBinFab')?.addEventListener('click', () => {
   syncMobileFabState();
 });
 
-// ---------- MODAL DE JOGADORES NA PARTIDA ----------
+// ---------- MODAL DE JOGADORES & CONTROLES AO VIVO DO HOST ----------
 function renderPlayersModal() {
   $('modalPlayersTotal').textContent = state.players.length;
   $('modalLobbyCode').textContent = state.lobbyCode || '------';
 
   const canMidJoin = state.lobbyConfig.allowMidJoin !== false;
+  const maxAssets = state.lobbyConfig.maxAssets || 20;
+
   $('hostMidJoinWrap').classList.toggle('hidden', !state.isHost);
   $('chkLiveAllowMidJoin').checked = canMidJoin;
+
+  const showLiveAssets = state.isHost && !state.lobbyConfig.unlimitedAssets;
+  $('hostMaxAssetsWrap')?.classList.toggle('hidden', !showLiveAssets);
+  if ($('rngLiveMaxAssets')) $('rngLiveMaxAssets').value = maxAssets;
+  if ($('lblLiveMaxAssets')) $('lblLiveMaxAssets').textContent = maxAssets;
+
   $('guestMidJoinStatus').classList.toggle('hidden', state.isHost);
   $('guestMidJoinStatus').textContent = canMidJoin
-    ? '🔓 Outras pessoas podem entrar durante a partida.'
-    : '🔒 Sala trancada — novas entradas bloqueadas durante a partida.';
+    ? `🔓 Entrada aberta • Limite: ${state.lobbyConfig.unlimitedAssets ? '∞' : maxAssets} assets`
+    : `🔒 Sala trancada • Limite: ${state.lobbyConfig.unlimitedAssets ? '∞' : maxAssets} assets`;
 
   const list = $('modalPlayersList');
   list.innerHTML = state.players.map(p => {
@@ -219,6 +228,16 @@ $('btnOpenPlayers')?.addEventListener('click', () => {
   $('modalPlayers').classList.remove('hidden');
 });
 
+// Clicar no contador preto "1/20" abre o ajuste ao vivo pro Host
+$('deckCounter')?.addEventListener('click', () => {
+  if (state.isHost) {
+    renderPlayersModal();
+    $('modalPlayers').classList.remove('hidden');
+  } else {
+    showToast(`Limite da sala: ${state.lobbyConfig.maxAssets || 20} assets (só o host pode aumentar)`);
+  }
+});
+
 $('btnCopyCodeInMatch')?.addEventListener('click', () => {
   navigator.clipboard?.writeText(state.lobbyCode);
   $('modalLobbyCode').textContent = 'COPIADO!';
@@ -232,6 +251,22 @@ $('chkLiveAllowMidJoin')?.addEventListener('change', (e) => {
   publishPublicLobbyHeartbeat();
   renderPlayersModal();
   showToast(e.target.checked ? '🔓 Entradas durante a partida liberadas!' : '🔒 Sala trancada para novos jogadores!');
+});
+
+$('rngLiveMaxAssets')?.addEventListener('input', (e) => {
+  if (!state.isHost) return;
+  const val = Number(e.target.value);
+  state.lobbyConfig.maxAssets = val;
+  if ($('lblLiveMaxAssets')) $('lblLiveMaxAssets').textContent = val;
+  renderAssetsUI();
+});
+$('rngLiveMaxAssets')?.addEventListener('change', (e) => {
+  if (!state.isHost) return;
+  const val = Number(e.target.value);
+  state.lobbyConfig.maxAssets = val;
+  broadcastMsg({ type: 'CONFIG_UPDATE', maxAssets: val });
+  publishPublicLobbyHeartbeat();
+  showToast(`Limite de assets alterado para ${val}!`);
 });
 
 // ---------- REDE PÚBLICA MQTT ----------
@@ -329,7 +364,7 @@ function renderPublicLobbies() {
         <span>👥 ${info.playersCount}</span>
         <span>⏱ ${formatDurationBadge(info.timeline)}</span>
         <span>🎞 ${info.tracks}V</span>
-        <span>${info.unlimitedAssets ? '♾ Ilimitado' : '🃏 20 clips'}</span>
+        <span>${info.unlimitedAssets ? '♾ Ilimitado' : `🃏 ${info.maxAssets || 20} assets`}</span>
         <span>#${info.code}</span>
       </div>
       <button class="btn ${isClosed ? 'btn-outline' : 'btn-primary'} btn-sm" ${isClosed ? 'disabled' : ''}>
@@ -408,7 +443,7 @@ function renderHomeLobbies() {
         <span>⏱ ${formatDurationBadge(p.timeline)}</span>
         <span>${p.noTimer ? '🕰 Livre' : `🕒 ${p.duration}m`}</span>
         <span>🎞 ${p.tracks}V/${Math.max(2, p.tracks - 1)}A</span>
-        <span>${p.allowMidJoin ? '🚪 Livre' : '🔒 Fecha ao iniciar'}</span>
+        <span>${p.unlimitedAssets ? '♾ assets' : `🃏 ${p.maxAssets} assets`}</span>
       </div>
       <button class="btn ${p.unlimitedAssets ? 'btn-primary' : 'btn-outline'} btn-sm">Hospedar Sala</button>
     `;
@@ -475,6 +510,8 @@ document.querySelectorAll('#crtTimelineGroup .seg-btn').forEach(b => {
     selectedTimelineSec = Number(b.dataset.val);
   });
 });
+$('crtUnlimited')?.addEventListener('change', (e) => $('crtMaxAssetsField')?.classList.toggle('hidden', e.target.checked));
+$('crtMaxAssets')?.addEventListener('input', (e) => $('lblCrtMaxAssets').textContent = e.target.value);
 $('crtNoTimer')?.addEventListener('change', (e) => $('crtDurationField')?.classList.toggle('hidden', e.target.checked));
 $('crtDuration').addEventListener('input', (e) => $('lblCrtDuration').textContent = `${e.target.value} min`);
 $('crtTracks').addEventListener('input', (e) => $('lblCrtTracks').textContent = `${e.target.value}V / ${Math.max(2, e.target.value - 1)}A`);
@@ -489,6 +526,7 @@ $('formCreateLobby').addEventListener('submit', (e) => {
     duration: Number($('crtDuration').value),
     tracks: Number($('crtTracks').value),
     maxVol: Number($('crtVol').value),
+    maxAssets: Number($('crtMaxAssets')?.value || 20),
     isPublic: $('crtPublic').checked,
     unlimitedAssets: !!$('crtUnlimited')?.checked,
     noTimer: !!$('crtNoTimer')?.checked,
@@ -533,7 +571,7 @@ function cleanupNetwork() {
 function resetMatchState(config, code, isHost) {
   state.isHost = isHost;
   state.lobbyCode = code;
-  state.lobbyConfig = { allowMidJoin: true, ...config };
+  state.lobbyConfig = { allowMidJoin: true, maxAssets: 20, ...config };
   state.players = [{ ...userProfile, isHost }];
   state.assets = [];
   state.clips = [];
@@ -560,6 +598,7 @@ function publishPublicLobbyHeartbeat() {
     playersCount: state.players.length,
     timeline: state.lobbyConfig.timeline,
     tracks: state.lobbyConfig.tracks,
+    maxAssets: state.lobbyConfig.maxAssets || 20,
     unlimitedAssets: !!state.lobbyConfig.unlimitedAssets,
     allowMidJoin: state.lobbyConfig.allowMidJoin !== false,
     status: state.view
@@ -633,9 +672,7 @@ function hostNewLobby(config) {
         clientConns.forEach(other => { if (other.open && other.peer !== conn.peer) other.send(data); });
       });
       conn.on('open', async () => {
-        if (state.view === 'editor' && state.lobbyConfig.allowMidJoin === false) {
-          return;
-        }
+        if (state.view === 'editor' && state.lobbyConfig.allowMidJoin === false) return;
         conn.send({ _id: makeMsgId(), type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
         for (const a of state.assets) await broadcastAssetChunked(a, conn);
       });
@@ -649,7 +686,7 @@ function hostNewLobby(config) {
 
 function joinExistingLobby(code) {
   cleanupNetwork();
-  resetMatchState({ name: 'Conectando...', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true }, code, false);
+  resetMatchState({ name: 'Conectando...', timeline: 30, duration: 3, tracks: 4, maxVol: 100, maxAssets: 20, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true }, code, false);
 
   bc = new BroadcastChannel('editmash2_' + code);
   bc.onmessage = (ev) => { if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg); };
@@ -717,11 +754,13 @@ async function handleNetworkMessage(msg) {
       break;
 
     case 'CONFIG_UPDATE':
-      if (typeof msg.allowMidJoin === 'boolean') {
-        state.lobbyConfig.allowMidJoin = msg.allowMidJoin;
-        renderWaitingRoomDetails();
-        if (!$('modalPlayers').classList.contains('hidden')) renderPlayersModal();
+      if (typeof msg.allowMidJoin === 'boolean') state.lobbyConfig.allowMidJoin = msg.allowMidJoin;
+      if (typeof msg.maxAssets === 'number') {
+        state.lobbyConfig.maxAssets = msg.maxAssets;
+        renderAssetsUI();
       }
+      renderWaitingRoomDetails();
+      if (!$('modalPlayers').classList.contains('hidden')) renderPlayersModal();
       break;
 
     case 'PLAYER_JOIN': {
@@ -759,7 +798,7 @@ async function handleNetworkMessage(msg) {
       break;
 
     case 'SYNC_FULL':
-      state.lobbyConfig = { allowMidJoin: true, ...msg.config };
+      state.lobbyConfig = { allowMidJoin: true, maxAssets: 20, ...msg.config };
       state.players = msg.players;
       if (!state.players.some(p => p.id === userProfile.id)) state.players.push({ ...userProfile, isHost: false });
       msg.clips?.forEach(inc => {
@@ -769,7 +808,7 @@ async function handleNetworkMessage(msg) {
       });
       renderWaitingRoomDetails();
       if (msg.view === 'editor' && state.view !== 'editor') enterEditorView();
-      else if (state.view === 'editor') renderTimelineClips();
+      else if (state.view === 'editor') { renderAssetsUI(); renderTimelineClips(); }
       break;
 
     case 'START_MATCH':
@@ -850,7 +889,7 @@ function renderWaitingRoomDetails() {
     <span class="mod-chip">${state.lobbyConfig.noTimer ? '🕰 Sem Timer' : `🕒 Partida: ${state.lobbyConfig.duration}m`}</span>
     <span class="mod-chip">🎞 ${state.lobbyConfig.tracks}V / ${Math.max(2, state.lobbyConfig.tracks - 1)}A</span>
     <span class="mod-chip">${state.lobbyConfig.allowMidJoin !== false ? '🚪 Entrada livre na partida' : '🔒 Tranca ao iniciar'}</span>
-    <span class="mod-chip">${state.lobbyConfig.unlimitedAssets ? '♾ Media Bin Ilimitado' : '🃏 Baralho 20 clips'}</span>
+    <span class="mod-chip">${state.lobbyConfig.unlimitedAssets ? '♾ Media Bin Ilimitado' : `🃏 Até ${state.lobbyConfig.maxAssets || 20} assets`}</span>
   `;
   $('btnStartMatch').classList.toggle('hidden', !state.isHost);
   $('waitHostNotice').classList.toggle('hidden', state.isHost);
@@ -1017,10 +1056,10 @@ async function prepareGifAsset(asset) {
 // ---------- UPLOAD ----------
 async function handleFileInput(e) {
   const files = Array.from(e.target.files);
-  const maxAssets = state.lobbyConfig.unlimitedAssets ? Infinity : 20;
+  const maxAssets = state.lobbyConfig.unlimitedAssets ? Infinity : (state.lobbyConfig.maxAssets || 20);
   for (const file of files) {
     if (state.assets.length >= maxAssets) {
-      showToast('Limite de 20 clips atingido neste modo!');
+      showToast(`Limite de ${maxAssets} assets atingido! ${state.isHost ? 'Clique no contador para aumentar.' : ''}`);
       break;
     }
     await addLocalMediaFile(file);
@@ -1143,7 +1182,8 @@ function renderMediaDeck() {
   const deck = $('mediaDeck');
   if (!deck) return;
   deck.innerHTML = '';
-  $('deckCounter').textContent = `${state.assets.length}/20`;
+  const maxAssets = state.lobbyConfig.maxAssets || 20;
+  $('deckCounter').textContent = `${state.assets.length}/${maxAssets}`;
   const total = state.assets.length;
   state.assets.forEach((asset, idx) => {
     const card = document.createElement('div');
