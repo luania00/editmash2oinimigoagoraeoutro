@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#ffffff" />
   <title>EditMash 2 — Editor Multiplayer</title>
-  <link rel="stylesheet" href="./style.css?v=6" />
+  <link rel="stylesheet" href="./style.css?v=7" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/omggif@1.0.10/omggif.min.js"></script>
@@ -380,7 +380,7 @@
             +
             <input type="file" id="fileUploadInput" accept="video/*,audio/*,image/*,.gif" multiple hidden />
           </label>
-          <div class="deck-counter" id="deckCounter">0/20</div>
+          <div class="deck-counter" id="deckCounter" style="cursor:pointer;" title="Clique para ajustar o limite de assets">0/20</div>
         </div>
       </div>
     </section>
@@ -422,7 +422,7 @@
     </div>
   </main>
 
-  <!-- MODAL: JOGADORES NA PARTIDA -->
+  <!-- MODAL: JOGADORES NA PARTIDA & CONTROLES DO HOST -->
   <div class="modal-backdrop hidden" id="modalPlayers">
     <div class="modal-card modal-scroll">
       <div class="players-modal-header">
@@ -436,6 +436,12 @@
         <input type="checkbox" id="chkLiveAllowMidJoin" checked />
         <span>🚪 Permitir entrar durante a partida</span>
       </label>
+
+      <label class="field midjoin-box hidden" id="hostMaxAssetsWrap">
+        <span>🃏 Limite de Assets na sala: <strong id="lblLiveMaxAssets">20</strong></span>
+        <input type="range" id="rngLiveMaxAssets" min="5" max="200" step="5" value="20" />
+      </label>
+
       <p class="subtext" id="guestMidJoinStatus"></p>
 
       <div class="players-modal-list" id="modalPlayersList"></div>
@@ -465,6 +471,9 @@
         <label class="field-check unlimited-check">
           <input type="checkbox" id="crtUnlimited" />
           <span>♾ Modo Ilimitado de Assets (Media Bin estilo CapCut/Vegas)</span>
+        </label>
+        <label class="field" id="crtMaxAssetsField">🃏 Limite de Assets (Baralho): <span id="lblCrtMaxAssets">20</span>
+          <input type="range" id="crtMaxAssets" min="5" max="200" step="5" value="20" />
         </label>
         <div class="field">Duração da Timeline
           <div class="seg-group-wrap" id="crtTimelineGroup">
@@ -568,6 +577,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
