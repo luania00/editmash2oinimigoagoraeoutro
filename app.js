@@ -1,8 +1,9 @@
 // ============================================================
-// EditMash 2 — v5 Completa
-// Deduplicação MQTT+PeerJS • Botão Flutuante Media Bin Mobile
-// Foto de Perfil • Chat Toggle • Chroma Key • GIFs • Texto
-// Mais Tempos • Modo Ilimitado (CapCut/Vegas) • Salas Públicas
+// EditMash 2 — v6 Completa
+// Bloqueio/Liberação de Entrada na Partida • Até 50V/49A Tracks
+// Botão/Modal de Jogadores na Partida • Deduplicação MQTT+PeerJS
+// Botão Flutuante Media Bin Mobile • Foto de Perfil • Chat Toggle
+// Chroma Key • GIFs • Texto • Mais Tempos • Salas Públicas
 // ============================================================
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +34,6 @@ function saveProfile() {
 }
 saveProfile();
 
-// Redimensiona e comprime foto de perfil para 128x128 (leve pro multiplayer)
 async function processAvatarFile(file) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -43,9 +43,7 @@ async function processAvatarFile(file) {
       c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
       const minSide = Math.min(img.width, img.height);
-      const sx = (img.width - minSide) / 2;
-      const sy = (img.height - minSide) / 2;
-      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 128, 128);
+      ctx.drawImage(img, (img.width - minSide) / 2, (img.height - minSide) / 2, minSide, minSide, 0, 0, 128, 128);
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', 0.72));
     };
@@ -55,17 +53,17 @@ async function processAvatarFile(file) {
 }
 
 const PRESET_LOBBIES = [
-  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: false },
-  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false },
-  { name: 'Layer Madness', timeline: 60, duration: 5, tracks: 6, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: false },
-  { name: 'Pro Studio (Ilimitado)', timeline: 120, duration: 15, tracks: 6, maxVol: 150, isPublic: true, unlimitedAssets: true, noTimer: true }
+  { name: 'Quick Chaos', timeline: 15, duration: 2, tracks: 4, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
+  { name: 'Precision Cut', timeline: 30, duration: 5, tracks: 3, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: false },
+  { name: 'Layer Madness', timeline: 60, duration: 5, tracks: 12, maxVol: 150, isPublic: true, unlimitedAssets: false, noTimer: true, allowMidJoin: true },
+  { name: 'Pro Studio (Ilimitado)', timeline: 120, duration: 15, tracks: 15, maxVol: 150, isPublic: true, unlimitedAssets: true, noTimer: true, allowMidJoin: true }
 ];
 
 let state = {
   view: 'home',
   isHost: false,
   lobbyCode: '',
-  lobbyConfig: { name: 'Quick Chaos', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false },
+  lobbyConfig: { name: 'Quick Chaos', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true },
   players: [],
   assets: [],
   clips: [],
@@ -139,7 +137,7 @@ function showToast(msg) {
   t.textContent = msg;
   t.classList.remove('hidden');
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2000);
+  window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
 }
 
 function formatDurationBadge(sec) {
@@ -182,6 +180,58 @@ $('btnMobileBinFab')?.addEventListener('click', () => {
   $('inspectorPane')?.classList.remove('mobile-open');
   if (state.chatVisible && window.innerWidth <= 820) setChatVisible(false);
   syncMobileFabState();
+});
+
+// ---------- MODAL DE JOGADORES NA PARTIDA ----------
+function renderPlayersModal() {
+  $('modalPlayersTotal').textContent = state.players.length;
+  $('modalLobbyCode').textContent = state.lobbyCode || '------';
+
+  const canMidJoin = state.lobbyConfig.allowMidJoin !== false;
+  $('hostMidJoinWrap').classList.toggle('hidden', !state.isHost);
+  $('chkLiveAllowMidJoin').checked = canMidJoin;
+  $('guestMidJoinStatus').classList.toggle('hidden', state.isHost);
+  $('guestMidJoinStatus').textContent = canMidJoin
+    ? '🔓 Outras pessoas podem entrar durante a partida.'
+    : '🔒 Sala trancada — novas entradas bloqueadas durante a partida.';
+
+  const list = $('modalPlayersList');
+  list.innerHTML = state.players.map(p => {
+    const clipCount = state.clips.filter(c => c.editedBy?.name === p.name).length;
+    const isMe = p.id === userProfile.id;
+    return `
+      <div class="player-modal-row">
+        <div class="player-modal-left">
+          <span class="user-avatar" style="background:${p.color};width:34px;height:34px;font-size:13px;">${avatarInnerHtml(p)}</span>
+          <div style="min-width:0;">
+            <div class="player-modal-name">${escapeHtml(p.name)} ${p.isHost ? '👑' : ''} ${isMe ? '<span class="subtext">(Você)</span>' : ''}</div>
+            <div class="player-modal-meta">${clipCount} clipe${clipCount === 1 ? '' : 's'} editado${clipCount === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+        <span class="player-color-dot" style="background:${p.color}" title="Cor na timeline"></span>
+      </div>
+    `;
+  }).join('');
+}
+
+$('btnOpenPlayers')?.addEventListener('click', () => {
+  renderPlayersModal();
+  $('modalPlayers').classList.remove('hidden');
+});
+
+$('btnCopyCodeInMatch')?.addEventListener('click', () => {
+  navigator.clipboard?.writeText(state.lobbyCode);
+  $('modalLobbyCode').textContent = 'COPIADO!';
+  setTimeout(() => $('modalLobbyCode').textContent = state.lobbyCode, 1200);
+});
+
+$('chkLiveAllowMidJoin')?.addEventListener('change', (e) => {
+  if (!state.isHost) return;
+  state.lobbyConfig.allowMidJoin = e.target.checked;
+  broadcastMsg({ type: 'CONFIG_UPDATE', allowMidJoin: state.lobbyConfig.allowMidJoin });
+  publishPublicLobbyHeartbeat();
+  renderPlayersModal();
+  showToast(e.target.checked ? '🔓 Entradas durante a partida liberadas!' : '🔒 Sala trancada para novos jogadores!');
 });
 
 // ---------- REDE PÚBLICA MQTT ----------
@@ -260,6 +310,11 @@ function renderPublicLobbies() {
   }
   grid.innerHTML = '';
   publicLobbiesMap.forEach((info) => {
+    const isClosed = info.status === 'editor' && info.allowMidJoin === false;
+    const badgeHtml = isClosed
+      ? '<span class="lobby-closed-badge">🔒 Em partida</span>'
+      : `<span class="lobby-live-badge">${info.status === 'editor' ? '🔥 Editando' : '🟢 Na Espera'}</span>`;
+
     const card = document.createElement('div');
     card.className = 'lobby-card live-public';
     card.innerHTML = `
@@ -268,17 +323,22 @@ function renderPublicLobbies() {
           <div class="lobby-title">${escapeHtml(info.name)}</div>
           <div class="subtext">Host: ${escapeHtml(info.hostName)}</div>
         </div>
-        <span class="lobby-live-badge">${info.status === 'editor' ? '🔥 Editando' : '🟢 Na Espera'}</span>
+        ${badgeHtml}
       </div>
       <div class="lobby-specs">
         <span>👥 ${info.playersCount}</span>
         <span>⏱ ${formatDurationBadge(info.timeline)}</span>
+        <span>🎞 ${info.tracks}V</span>
         <span>${info.unlimitedAssets ? '♾ Ilimitado' : '🃏 20 clips'}</span>
         <span>#${info.code}</span>
       </div>
-      <button class="btn btn-primary btn-sm">Entrar na Sala</button>
+      <button class="btn ${isClosed ? 'btn-outline' : 'btn-primary'} btn-sm" ${isClosed ? 'disabled' : ''}>
+        ${isClosed ? 'Entrada fechada' : 'Entrar na Sala'}
+      </button>
     `;
-    card.querySelector('button').addEventListener('click', () => joinExistingLobby(info.code));
+    if (!isClosed) {
+      card.querySelector('button').addEventListener('click', () => joinExistingLobby(info.code));
+    }
     grid.appendChild(card);
   });
 }
@@ -292,7 +352,10 @@ function switchView(viewName) {
   $('btnFinishRender').classList.toggle('hidden', !(viewName === 'editor' && state.isHost));
   $('btnLeaveMatch').classList.toggle('hidden', !['waiting', 'editor'].includes(viewName));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
-  if (viewName !== 'editor') document.body.classList.remove('mobile-drawer-open');
+  if (viewName !== 'editor') {
+    document.body.classList.remove('mobile-drawer-open');
+    $('modalPlayers')?.classList.add('hidden');
+  }
 }
 
 document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -345,7 +408,7 @@ function renderHomeLobbies() {
         <span>⏱ ${formatDurationBadge(p.timeline)}</span>
         <span>${p.noTimer ? '🕰 Livre' : `🕒 ${p.duration}m`}</span>
         <span>🎞 ${p.tracks}V/${Math.max(2, p.tracks - 1)}A</span>
-        <span>${p.unlimitedAssets ? '📁 Media Bin' : '🃏 Deck 20'}</span>
+        <span>${p.allowMidJoin ? '🚪 Livre' : '🔒 Fecha ao iniciar'}</span>
       </div>
       <button class="btn ${p.unlimitedAssets ? 'btn-primary' : 'btn-outline'} btn-sm">Hospedar Sala</button>
     `;
@@ -428,7 +491,8 @@ $('formCreateLobby').addEventListener('submit', (e) => {
     maxVol: Number($('crtVol').value),
     isPublic: $('crtPublic').checked,
     unlimitedAssets: !!$('crtUnlimited')?.checked,
-    noTimer: !!$('crtNoTimer')?.checked
+    noTimer: !!$('crtNoTimer')?.checked,
+    allowMidJoin: $('crtAllowMidJoin') ? !!$('crtAllowMidJoin').checked : true
   });
 });
 
@@ -469,7 +533,7 @@ function cleanupNetwork() {
 function resetMatchState(config, code, isHost) {
   state.isHost = isHost;
   state.lobbyCode = code;
-  state.lobbyConfig = { ...config };
+  state.lobbyConfig = { allowMidJoin: true, ...config };
   state.players = [{ ...userProfile, isHost }];
   state.assets = [];
   state.clips = [];
@@ -497,6 +561,7 @@ function publishPublicLobbyHeartbeat() {
     timeline: state.lobbyConfig.timeline,
     tracks: state.lobbyConfig.tracks,
     unlimitedAssets: !!state.lobbyConfig.unlimitedAssets,
+    allowMidJoin: state.lobbyConfig.allowMidJoin !== false,
     status: state.view
   };
   if (mqttClient?.connected) mqttClient.publish(`editmash2/public_lobbies/${state.lobbyCode}`, JSON.stringify(info));
@@ -513,7 +578,6 @@ function broadcastMsg(msg) {
   else if (hostConn && hostConn.open) hostConn.send(msg);
 }
 
-// Conversão segura de Uint8Array -> Base64 (sem stack overflow em celulares/iOS)
 function bytesToBase64(buffer) {
   const u8 = new Uint8Array(buffer);
   let bin = '';
@@ -569,6 +633,9 @@ function hostNewLobby(config) {
         clientConns.forEach(other => { if (other.open && other.peer !== conn.peer) other.send(data); });
       });
       conn.on('open', async () => {
+        if (state.view === 'editor' && state.lobbyConfig.allowMidJoin === false) {
+          return;
+        }
         conn.send({ _id: makeMsgId(), type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
         for (const a of state.assets) await broadcastAssetChunked(a, conn);
       });
@@ -582,7 +649,7 @@ function hostNewLobby(config) {
 
 function joinExistingLobby(code) {
   cleanupNetwork();
-  resetMatchState({ name: 'Conectando...', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false }, code, false);
+  resetMatchState({ name: 'Conectando...', timeline: 30, duration: 3, tracks: 4, maxVol: 100, isPublic: true, unlimitedAssets: false, noTimer: false, allowMidJoin: true }, code, false);
 
   bc = new BroadcastChannel('editmash2_' + code);
   bc.onmessage = (ev) => { if (ev.data.senderId !== userProfile.id) handleNetworkMessage(ev.data.msg); };
@@ -617,7 +684,6 @@ function joinExistingLobby(code) {
 async function handleNetworkMessage(msg) {
   if (!msg || !msg.type) return;
 
-  // Bloqueia mensagens/edições duplicadas vindas do MQTT + PeerJS + BroadcastChannel
   if (msg._id) {
     if (seenMsgIds.has(msg._id)) return;
     seenMsgIds.add(msg._id);
@@ -628,15 +694,54 @@ async function handleNetworkMessage(msg) {
 
   switch (msg.type) {
     case 'REQ_SYNC':
-      if (state.isHost) broadcastMsg({ type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
+      if (state.isHost) {
+        const known = state.players.some(p => p.id === msg.requesterId);
+        if (!known && state.view === 'editor' && state.lobbyConfig.allowMidJoin === false) {
+          broadcastMsg({
+            type: 'JOIN_REJECTED',
+            targetId: msg.requesterId,
+            reason: 'A partida já começou e o host desativou entradas durante a partida.'
+          });
+          return;
+        }
+        broadcastMsg({ type: 'SYNC_FULL', config: state.lobbyConfig, players: state.players, clips: state.clips, view: state.view });
+      }
+      break;
+
+    case 'JOIN_REJECTED':
+      if (msg.targetId === userProfile.id) {
+        alert(msg.reason || 'Não foi possível entrar nesta sala.');
+        cleanupNetwork();
+        switchView('home');
+      }
+      break;
+
+    case 'CONFIG_UPDATE':
+      if (typeof msg.allowMidJoin === 'boolean') {
+        state.lobbyConfig.allowMidJoin = msg.allowMidJoin;
+        renderWaitingRoomDetails();
+        if (!$('modalPlayers').classList.contains('hidden')) renderPlayersModal();
+      }
       break;
 
     case 'PLAYER_JOIN': {
+      const alreadyIn = state.players.some(p => p.id === msg.player.id);
+      if (state.isHost && !alreadyIn && state.view === 'editor' && state.lobbyConfig.allowMidJoin === false) {
+        broadcastMsg({
+          type: 'JOIN_REJECTED',
+          targetId: msg.player.id,
+          reason: 'A partida já começou e o host desativou entradas durante a partida.'
+        });
+        return;
+      }
       const idx = state.players.findIndex(p => p.id === msg.player.id);
       if (idx === -1) state.players.push(msg.player);
       else state.players[idx] = msg.player;
       renderWaitingPlayers();
-      if (state.isHost) broadcastMsg({ type: 'PLAYERS_LIST', players: state.players });
+      if (state.isHost) {
+        broadcastMsg({ type: 'PLAYERS_LIST', players: state.players });
+        publishPublicLobbyHeartbeat();
+      }
       break;
     }
 
@@ -651,11 +756,10 @@ async function handleNetworkMessage(msg) {
     case 'PLAYERS_LIST':
       state.players = msg.players;
       renderWaitingPlayers();
-      $('hdrPlayersCount').textContent = `👥 ${state.players.length}`;
       break;
 
     case 'SYNC_FULL':
-      state.lobbyConfig = msg.config;
+      state.lobbyConfig = { allowMidJoin: true, ...msg.config };
       state.players = msg.players;
       if (!state.players.some(p => p.id === userProfile.id)) state.players.push({ ...userProfile, isHost: false });
       msg.clips?.forEach(inc => {
@@ -716,6 +820,7 @@ async function handleNetworkMessage(msg) {
       state.editsCount++;
       renderTimelineClips();
       if (state.selectedClipId === incoming.id) syncInspectorFromClip();
+      if (!$('modalPlayers').classList.contains('hidden')) renderPlayersModal();
       renderPreviewFrame();
       break;
     }
@@ -744,6 +849,7 @@ function renderWaitingRoomDetails() {
     <span class="mod-chip">⏱ Timeline: ${formatDurationBadge(state.lobbyConfig.timeline)}</span>
     <span class="mod-chip">${state.lobbyConfig.noTimer ? '🕰 Sem Timer' : `🕒 Partida: ${state.lobbyConfig.duration}m`}</span>
     <span class="mod-chip">🎞 ${state.lobbyConfig.tracks}V / ${Math.max(2, state.lobbyConfig.tracks - 1)}A</span>
+    <span class="mod-chip">${state.lobbyConfig.allowMidJoin !== false ? '🚪 Entrada livre na partida' : '🔒 Tranca ao iniciar'}</span>
     <span class="mod-chip">${state.lobbyConfig.unlimitedAssets ? '♾ Media Bin Ilimitado' : '🃏 Baralho 20 clips'}</span>
   `;
   $('btnStartMatch').classList.toggle('hidden', !state.isHost);
@@ -753,13 +859,14 @@ function renderWaitingRoomDetails() {
 
 function renderWaitingPlayers() {
   $('waitPlayerCount').textContent = state.players.length;
-  $('hdrPlayersCount').textContent = `👥 ${state.players.length}`;
+  $('hdrPlayersCountNum').textContent = state.players.length;
   $('waitPlayersGrid').innerHTML = state.players.map(p => `
     <div class="player-tile">
       <span class="user-avatar" style="background:${p.color}">${avatarInnerHtml(p)}</span>
       <span>${escapeHtml(p.name)} ${p.isHost ? '👑' : ''}</span>
     </div>
   `).join('');
+  if (!$('modalPlayers').classList.contains('hidden')) renderPlayersModal();
 }
 
 $('btnCopyCode').addEventListener('click', () => {
@@ -808,7 +915,7 @@ $('editorChatForm').addEventListener('submit', (e) => {
 function enterEditorView() {
   switchView('editor');
   $('hdrMatchName').textContent = state.lobbyConfig.name;
-  $('hdrPlayersCount').textContent = `👥 ${state.players.length}`;
+  $('hdrPlayersCountNum').textContent = state.players.length;
 
   const isUnlimited = !!state.lobbyConfig.unlimitedAssets;
   $('mediaBinPane')?.classList.toggle('hidden', !isUnlimited);
@@ -907,7 +1014,7 @@ async function prepareGifAsset(asset) {
   } catch (err) { console.warn('GIF fallback:', err); }
 }
 
-// ---------- UPLOAD (DECK CLÁSSICO + MEDIA BIN ILIMITADO) ----------
+// ---------- UPLOAD ----------
 async function handleFileInput(e) {
   const files = Array.from(e.target.files);
   const maxAssets = state.lobbyConfig.unlimitedAssets ? Infinity : 20;
@@ -1127,7 +1234,7 @@ $('btnAddText').addEventListener('click', () => {
   }
 });
 
-// ---------- TIMELINE ----------
+// ---------- TIMELINE (ATÉ 50V / 49A) ----------
 function getTrackIds() {
   const vCount = state.lobbyConfig.tracks;
   const aCount = Math.max(2, vCount - 1);
